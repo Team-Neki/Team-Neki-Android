@@ -42,6 +42,15 @@ class DiscordWebhookRepositoryImpl @Inject constructor(
         )
     }
 
+    override suspend fun logQrHtmlUploadFailure(scannedUrl: String) {
+        sendEmbed(
+            title = "QR HTML 업로드 실패 [Android]",
+            description = "미지원 QR 페이지의 HTML을 S3에 업로드하지 못했습니다.",
+            color = 15548997,
+            scannedUrl = scannedUrl,
+        )
+    }
+
     private suspend fun sendEmbed(
         description: String,
         color: Int,
