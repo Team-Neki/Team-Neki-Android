@@ -191,7 +191,11 @@ internal class QRScanViewModel @Inject constructor(
                 if (!uploaded) capturedQrUrls.remove(intent.sourceUrl)
                 qrDumpInProgress.set(false)
             }
-            if (uploaded) discordWebhookRepository.logQrHtmlUploadSuccess(intent.sourceUrl)
+            if (uploaded) {
+                discordWebhookRepository.logQrHtmlUploadSuccess(intent.sourceUrl)
+            } else {
+                discordWebhookRepository.logQrHtmlUploadFailure(intent.sourceUrl)
+            }
         }
     }
 
