@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.navigation3.runtime.NavKey
 import com.neki.android.app.R
 import com.neki.android.feature.archive.api.ArchiveNavKey
+import com.neki.android.feature.event.api.EventNavKey
 import com.neki.android.feature.map.api.MapNavKey
 import com.neki.android.feature.mypage.api.MyPageNavKey
 import com.neki.android.feature.pose.api.PoseNavKey
@@ -26,6 +27,12 @@ enum class TopLevelNavItem(
         unselectedIconRes = R.drawable.icon_nav_pose_unselected,
         iconStringRes = R.string.top_level_nav_pose,
         navKey = PoseNavKey.PoseMain,
+    ),
+    EVENT(
+        selectedIconRes = R.drawable.icon_nav_event_selected,
+        unselectedIconRes = R.drawable.icon_nav_event_unselected,
+        iconStringRes = R.string.top_level_nav_event,
+        navKey = EventNavKey.EventMain,
     ),
     MAP(
         selectedIconRes = R.drawable.icon_nav_map_selected,

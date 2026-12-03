@@ -7,7 +7,7 @@ import kotlinx.collections.immutable.persistentListOf
 
 data class MainState(
     val isLoading: Boolean = false,
-    val isShowAddPhotoBottomSheet: Boolean = false,
+    val isShowAddPhotoMenu: Boolean = false,
     val isShowSelectWithAlbumDialog: Boolean = false,
     val selectedUris: ImmutableList<Uri> = persistentListOf(),
     val scannedImageUrl: String? = null,
@@ -15,8 +15,8 @@ data class MainState(
 
 sealed interface MainIntent {
     data object EnterMainScreen : MainIntent
-    data object ClickAddPhotoFab : MainIntent
-    data object DismissAddPhotoBottomSheet : MainIntent
+    data object ShowAddPhotoMenu : MainIntent
+    data object DismissAddPhotoMenu : MainIntent
     data object ClickQRScan : MainIntent
     data object ClickGalleryUpload : MainIntent
     data class SelectGalleryImage(val uris: List<Uri>) : MainIntent
