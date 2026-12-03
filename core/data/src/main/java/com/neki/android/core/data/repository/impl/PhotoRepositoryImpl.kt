@@ -3,6 +3,7 @@ package com.neki.android.core.data.repository.impl
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
+import com.neki.android.core.common.exception.SharedPhotoUnavailableException
 import com.neki.android.core.data.paging.FavoritePhotoPagingSource
 import com.neki.android.core.data.paging.PhotoPagingSource
 import com.neki.android.core.data.remote.api.PhotoService
@@ -17,6 +18,8 @@ import com.neki.android.core.model.PhotoPage
 import com.neki.android.core.model.PhotoShareLink
 import com.neki.android.core.model.SortOrder
 import com.neki.android.core.model.UploadType
+import io.ktor.client.plugins.ClientRequestException
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
@@ -71,6 +74,18 @@ class PhotoRepositoryImpl @Inject constructor(
 
     override suspend fun issueShareLink(storageKey: String): Result<PhotoShareLink> = runSuspendCatching {
         photoService.issueShareLink(ShareLinkRequest(storageKey = storageKey)).data.toModel()
+    }
+
+    override suspend fun getSharedPhoto(token: String): Result<ByteArray> = runSuspendCatching {
+        try {
+            photoService.getSharedPhoto(token)
+        } catch (error: ClientRequestException) {
+            val status = error.response.status
+            if (status == HttpStatusCode.NotFound || status == HttpStatusCode.Gone) {
+                throw SharedPhotoUnavailableException(status.value)
+            }
+            throw error
+        }
     }
 
     override suspend fun updateMemo(photoId: Long, memo: String): Result<Unit> = runSuspendCatching {

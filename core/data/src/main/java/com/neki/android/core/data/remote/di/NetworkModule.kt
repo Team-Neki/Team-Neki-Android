@@ -9,6 +9,7 @@ import com.neki.android.core.data.remote.model.request.RefreshTokenRequest
 import com.neki.android.core.data.remote.model.response.AuthResponse
 import com.neki.android.core.data.remote.model.response.BasicResponse
 import com.neki.android.core.data.remote.qualifier.ClientLogHttpClient
+import com.neki.android.core.data.remote.qualifier.SharedPhotoHttpClient
 import com.neki.android.core.data.remote.qualifier.UploadHttpClient
 import com.neki.android.core.data.remote.qualifier.WebhookHttpClient
 import com.neki.android.core.dataapi.auth.AuthEventManager
@@ -151,6 +152,19 @@ internal object NetworkModule {
 
             expectSuccess = true
         }
+    }
+
+    // Share tokens grant access to a photo, so this client sends no account credentials and logs no URLs or bodies.
+    @SharedPhotoHttpClient
+    @Provides
+    @Singleton
+    fun provideSharedPhotoHttpClient(): HttpClient = HttpClient(Android) {
+        install(DefaultRequest) { url(BASE_URL) }
+        install(HttpTimeout) {
+            connectTimeoutMillis = TIME_OUT
+            requestTimeoutMillis = UPLOAD_TIME_OUT
+        }
+        expectSuccess = true
     }
 
     // Log requests must never inherit another account's cached Bearer credentials or retry anonymous batches with auth.

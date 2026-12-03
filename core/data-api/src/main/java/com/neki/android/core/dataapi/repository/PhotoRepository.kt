@@ -30,6 +30,8 @@ interface PhotoRepository {
 
     suspend fun issueShareLink(storageKey: String): Result<PhotoShareLink>
 
+    suspend fun getSharedPhoto(token: String): Result<ByteArray>
+
     suspend fun updateMemo(photoId: Long, memo: String): Result<Unit>
 
     suspend fun getPhotosPage(
