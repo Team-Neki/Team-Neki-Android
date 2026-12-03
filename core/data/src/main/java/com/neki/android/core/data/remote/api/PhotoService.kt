@@ -2,6 +2,7 @@ package com.neki.android.core.data.remote.api
 
 import com.neki.android.core.data.remote.model.request.DeletePhotoRequest
 import com.neki.android.core.data.remote.model.request.RegisterPhotoRequest
+import com.neki.android.core.data.remote.model.request.ShareLinkRequest
 import com.neki.android.core.data.remote.model.request.UpdateFavoriteRequest
 import com.neki.android.core.data.remote.model.request.UpdateMemoRequest
 import com.neki.android.core.data.remote.model.response.BasicNullableResponse
@@ -9,6 +10,7 @@ import com.neki.android.core.data.remote.model.response.BasicResponse
 import com.neki.android.core.data.remote.model.response.FavoriteSummaryResponse
 import com.neki.android.core.data.remote.model.response.PhotoResponse
 import com.neki.android.core.data.remote.model.response.RegisterPhotoResponse
+import com.neki.android.core.data.remote.model.response.ShareLinkResponse
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
@@ -41,6 +43,10 @@ class PhotoService @Inject constructor(
     // 사진 등록
     suspend fun registerPhoto(requestBody: RegisterPhotoRequest): BasicNullableResponse<RegisterPhotoResponse> {
         return client.post("/api/photos") { setBody(requestBody) }.body()
+    }
+
+    suspend fun issueShareLink(requestBody: ShareLinkRequest): BasicResponse<ShareLinkResponse> {
+        return client.post(SHARE_LINK_PATH) { setBody(requestBody) }.body()
     }
 
     // 사진 삭제
@@ -78,5 +84,9 @@ class PhotoService @Inject constructor(
     // 즐겨찾기 요약 조회
     suspend fun getFavoriteSummary(): BasicResponse<FavoriteSummaryResponse> {
         return client.get("/api/photos/favorite/summary").body()
+    }
+
+    companion object {
+        internal const val SHARE_LINK_PATH = "/api/media/shares"
     }
 }

@@ -8,11 +8,13 @@ import com.neki.android.core.data.paging.PhotoPagingSource
 import com.neki.android.core.data.remote.api.PhotoService
 import com.neki.android.core.data.remote.model.request.DeletePhotoRequest
 import com.neki.android.core.data.remote.model.request.RegisterPhotoRequest
+import com.neki.android.core.data.remote.model.request.ShareLinkRequest
 import com.neki.android.core.data.util.runSuspendCatching
 import com.neki.android.core.dataapi.repository.PhotoRepository
 import com.neki.android.core.model.AlbumPreview
 import com.neki.android.core.model.Photo
 import com.neki.android.core.model.PhotoPage
+import com.neki.android.core.model.PhotoShareLink
 import com.neki.android.core.model.SortOrder
 import com.neki.android.core.model.UploadType
 import kotlinx.coroutines.flow.Flow
@@ -65,6 +67,10 @@ class PhotoRepositoryImpl @Inject constructor(
 
     override suspend fun updateFavorite(photoId: Long, favorite: Boolean): Result<Unit> = runSuspendCatching {
         photoService.updateFavorite(photoId, favorite)
+    }
+
+    override suspend fun issueShareLink(storageKey: String): Result<PhotoShareLink> = runSuspendCatching {
+        photoService.issueShareLink(ShareLinkRequest(storageKey = storageKey)).data.toModel()
     }
 
     override suspend fun updateMemo(photoId: Long, memo: String): Result<Unit> = runSuspendCatching {
