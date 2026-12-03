@@ -118,6 +118,10 @@ class PhotoDetailViewModel @AssistedInject constructor(
             PhotoDetailIntent.PageScrollStarted -> reduce { copy(memoMode = MemoMode.Closed) }
 
             // ActionBar Intent
+            PhotoDetailIntent.ClickKakaoShareIcon -> issueShareLink(state, reduce, postSideEffect)
+            PhotoDetailIntent.ClickInstagramStoryIcon -> {
+                postSideEffect(PhotoDetailSideEffect.LaunchInstagramStory(state.photo.imageUrl))
+            }
             PhotoDetailIntent.ClickDownloadIcon -> postSideEffect(PhotoDetailSideEffect.DownloadImage(state.photo.imageUrl))
             PhotoDetailIntent.ClickFavoriteIcon -> handleFavoriteToggle(state, reduce)
             is PhotoDetailIntent.FavoriteCommitted -> {
@@ -180,6 +184,34 @@ class PhotoDetailViewModel @AssistedInject constructor(
             PhotoDetailIntent.DismissDeleteDialog -> reduce { copy(isShowDeleteDialog = false) }
             PhotoDetailIntent.ClickDeleteDialogCancelButton -> reduce { copy(isShowDeleteDialog = false) }
             PhotoDetailIntent.ClickDeleteDialogConfirmButton -> handleDelete(state, reduce, postSideEffect)
+        }
+    }
+
+    private fun issueShareLink(
+        state: PhotoDetailState,
+        reduce: (PhotoDetailState.() -> PhotoDetailState) -> Unit,
+        postSideEffect: (PhotoDetailSideEffect) -> Unit,
+    ) {
+        if (state.isLoading || state.photos.isEmpty()) return
+        val photo = state.photo
+        val storageKey = photo.storageKey
+        if (storageKey.isNullOrBlank()) {
+            postSideEffect(PhotoDetailSideEffect.ShowToastMessage("사진 공유 정보를 불러올 수 없어요"))
+            return
+        }
+
+        reduce { copy(isLoading = true) }
+        viewModelScope.launch {
+            val result = photoRepository.issueShareLink(storageKey)
+            reduce { copy(isLoading = false) }
+            result
+                .onSuccess { link ->
+                    postSideEffect(PhotoDetailSideEffect.LaunchKakaoTalkShare(link, photo.width, photo.height))
+                }
+                .onFailure {
+                    Timber.w("Photo share link request failed")
+                    postSideEffect(PhotoDetailSideEffect.ShowToastMessage("사진 공유 링크를 만들지 못했어요"))
+                }
         }
     }
 

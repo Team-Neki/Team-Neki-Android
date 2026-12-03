@@ -4,6 +4,7 @@ import androidx.paging.PagingData
 import com.neki.android.core.model.AlbumPreview
 import com.neki.android.core.model.Photo
 import com.neki.android.core.model.PhotoPage
+import com.neki.android.core.model.PhotoShareLink
 import com.neki.android.core.model.SortOrder
 import com.neki.android.core.model.UploadType
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +27,10 @@ interface PhotoRepository {
     suspend fun deletePhoto(photoIds: List<Long>): Result<Unit>
 
     suspend fun updateFavorite(photoId: Long, favorite: Boolean): Result<Unit>
+
+    suspend fun issueShareLink(storageKey: String): Result<PhotoShareLink>
+
+    suspend fun getSharedPhoto(token: String): Result<ByteArray>
 
     suspend fun updateMemo(photoId: Long, memo: String): Result<Unit>
 

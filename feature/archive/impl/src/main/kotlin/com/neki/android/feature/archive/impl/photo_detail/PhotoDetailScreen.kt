@@ -1,5 +1,6 @@
 package com.neki.android.feature.archive.impl.photo_detail
 
+import android.content.ActivityNotFoundException
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
@@ -39,10 +40,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kakao.sdk.share.ShareClient
 import com.neki.android.core.designsystem.DevicePreview
 import com.neki.android.core.designsystem.modifier.noRippleClickableSingle
 import com.neki.android.core.designsystem.topbar.BackTitleOptionTopBar
+import com.neki.android.core.designsystem.topbar.BackTitleTopBar
 import com.neki.android.core.designsystem.ui.theme.NekiTheme
 import com.neki.android.core.model.Photo
 import com.neki.android.core.navigation.result.LocalResultEventBus
@@ -55,8 +60,10 @@ import com.neki.android.feature.archive.impl.component.DeletePhotoDialog
 import com.neki.android.feature.archive.impl.photo_detail.component.MemoTextField
 import com.neki.android.feature.archive.impl.photo_detail.component.PhotoDetailActionBar
 import com.neki.android.feature.archive.impl.photo_detail.component.PhotoDetailImageItem
+import com.neki.android.feature.archive.impl.photo_detail.instagram.shareInstagramStory
 import com.neki.android.feature.archive.impl.util.ImageDownloader
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -70,12 +77,15 @@ internal fun PhotoDetailRoute(
 ) {
     val uiState by viewModel.store.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val nekiToast = remember { NekiToast(context) }
     val resultEventBus = LocalResultEventBus.current
     val pagerState = rememberPagerState(initialPage = uiState.currentPage) {
         uiState.photos.size.coerceAtLeast(1)
     }
     val coroutineScope = rememberCoroutineScope()
+    var isKakaoShareInProgress by remember { mutableStateOf(false) }
+    var isInstagramShareInProgress by remember { mutableStateOf(false) }
 
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
@@ -107,6 +117,46 @@ internal fun PhotoDetailRoute(
                     }
             }
 
+            is PhotoDetailSideEffect.LaunchKakaoTalkShare -> {
+                if (!isKakaoShareInProgress) {
+                    isKakaoShareInProgress = true
+                    coroutineScope.launch {
+                        try {
+                            val intent = createKakaoTalkShareIntent(context, sideEffect)
+                            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                                context.startActivity(intent)
+                            }
+                        } catch (_: ActivityNotFoundException) {
+                            nekiToast.showToast(text = "카카오톡을 열 수 없어요")
+                        } catch (_: KakaoTalkShareException) {
+                            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                                nekiToast.showToast(text = "카카오톡 공유에 실패했어요")
+                            }
+                        } finally {
+                            isKakaoShareInProgress = false
+                        }
+                    }
+                }
+            }
+
+            is PhotoDetailSideEffect.LaunchInstagramStory -> {
+                if (!isInstagramShareInProgress) {
+                    isInstagramShareInProgress = true
+                    coroutineScope.launch {
+                        val canLaunch = { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+                        try {
+                            shareInstagramStory(context, sideEffect.imageUrl, canLaunch)
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            if (canLaunch()) nekiToast.showToast(text = "공유하지 못했어요. 다시 시도해 주세요")
+                        } finally {
+                            isInstagramShareInProgress = false
+                        }
+                    }
+                }
+            }
+
             is PhotoDetailSideEffect.AnimateToPage -> coroutineScope.launch {
                 pagerState.animateScrollToPage(
                     page = sideEffect.index,
@@ -125,8 +175,18 @@ internal fun PhotoDetailRoute(
 
     PhotoDetailScreen(
         uiState = uiState,
-        onIntent = viewModel.store::onIntent,
+        onIntent = { intent ->
+            if (intent == PhotoDetailIntent.ClickKakaoShareIcon &&
+                !ShareClient.instance.isKakaoTalkSharingAvailable(context)
+            ) {
+                nekiToast.showToast(text = "카카오톡을 설치한 뒤 다시 시도해 주세요")
+            } else {
+                viewModel.store.onIntent(intent)
+            }
+        },
         pagerState = pagerState,
+        isKakaoShareInProgress = isKakaoShareInProgress,
+        isInstagramShareInProgress = isInstagramShareInProgress,
     )
 }
 
@@ -135,20 +195,28 @@ internal fun PhotoDetailScreen(
     uiState: PhotoDetailState = PhotoDetailState(),
     onIntent: (PhotoDetailIntent) -> Unit = {},
     pagerState: PagerState = rememberPagerState { uiState.photos.size.coerceAtLeast(1) },
+    isKakaoShareInProgress: Boolean = false,
+    isInstagramShareInProgress: Boolean = false,
+    modifier: Modifier = Modifier,
+    sharedPhoto: SharedPhotoContent? = null,
 ) {
     val density = LocalDensity.current
     var actionBarHeightDp by remember { mutableStateOf(0.dp) }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(NekiTheme.colorScheme.white),
     ) {
-        BackTitleOptionTopBar(
-            title = uiState.photo.date,
-            onBack = { onIntent(PhotoDetailIntent.ClickBackIcon) },
-            onClickIcon = { onIntent(PhotoDetailIntent.ClickOptionIcon) },
-        )
+        if (sharedPhoto == null) {
+            BackTitleOptionTopBar(
+                title = uiState.photo.date,
+                onBack = { onIntent(PhotoDetailIntent.ClickBackIcon) },
+                onClickIcon = { onIntent(PhotoDetailIntent.ClickOptionIcon) },
+            )
+        } else {
+            BackTitleTopBar(title = "", onBack = { onIntent(PhotoDetailIntent.ClickBackIcon) })
+        }
 
         PhotoDetailPagerArea(
             modifier = Modifier
@@ -159,18 +227,25 @@ internal fun PhotoDetailScreen(
             actionBarHeightDp = actionBarHeightDp,
             pagerState = pagerState,
             onIntent = onIntent,
+            sharedPhoto = sharedPhoto,
         )
 
-        if (uiState.memoMode != MemoMode.Editing) {
+        if (sharedPhoto == null && uiState.memoMode != MemoMode.Editing) {
+            val isPhotoSettled = uiState.photos.isNotEmpty() && !uiState.isLoading &&
+                !pagerState.isScrollInProgress && uiState.currentPage == pagerState.settledPage
             PhotoDetailActionBar(
                 modifier = Modifier.onSizeChanged { size ->
                     actionBarHeightDp = with(density) { size.height.toDp() }
                 },
                 isFavorite = uiState.photo.isFavorite,
                 hasMemo = uiState.photo.memo.isNotEmpty(),
+                canShareOnKakaoTalk = isPhotoSettled && !isKakaoShareInProgress,
+                canShareOnInstagram = isPhotoSettled && uiState.photo.imageUrl.isNotBlank() && !isInstagramShareInProgress,
                 onClickDownload = { onIntent(PhotoDetailIntent.ClickDownloadIcon) },
                 onClickFavorite = { onIntent(PhotoDetailIntent.ClickFavoriteIcon) },
                 onClickMemo = { onIntent(PhotoDetailIntent.ClickMemoIcon) },
+                onClickKakaoShare = { onIntent(PhotoDetailIntent.ClickKakaoShareIcon) },
+                onClickInstagram = { onIntent(PhotoDetailIntent.ClickInstagramStoryIcon) },
                 onClickDelete = { onIntent(PhotoDetailIntent.ClickDeleteIcon) },
             )
         }
@@ -205,6 +280,11 @@ internal fun PhotoDetailScreen(
     }
 }
 
+internal class SharedPhotoContent(
+    val image: ByteArray,
+    val onImageError: () -> Unit,
+)
+
 @Composable
 private fun PhotoDetailPagerArea(
     modifier: Modifier,
@@ -212,6 +292,7 @@ private fun PhotoDetailPagerArea(
     actionBarHeightDp: Dp,
     pagerState: PagerState,
     onIntent: (PhotoDetailIntent) -> Unit,
+    sharedPhoto: SharedPhotoContent?,
 ) {
     val isMemoActive = uiState.memoMode == MemoMode.Expanded ||
         uiState.memoMode == MemoMode.Editing
@@ -229,11 +310,13 @@ private fun PhotoDetailPagerArea(
             val photo = uiState.photos.getOrNull(index)
 
             PhotoDetailImageItem(
-                imageUrl = photo?.imageUrl,
+                image = sharedPhoto?.image ?: photo?.imageUrl,
                 isScrollInProgress = pagerState.isScrollInProgress,
                 isTapEnabled = !isMemoActive,
                 onClickLeft = { onIntent(PhotoDetailIntent.ClickLeftPhoto) },
                 onClickRight = { onIntent(PhotoDetailIntent.ClickRightPhoto) },
+                contentDescription = if (sharedPhoto != null) "공유받은 사진" else null,
+                onImageError = sharedPhoto?.onImageError,
             )
         }
 

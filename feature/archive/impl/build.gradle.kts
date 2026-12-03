@@ -14,5 +14,6 @@ dependencies {
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.paging.compose)
+    implementation(libs.kakao.share)
     implementation(libs.zoomable)
 }

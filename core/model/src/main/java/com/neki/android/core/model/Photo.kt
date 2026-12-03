@@ -14,4 +14,5 @@ data class Photo(
     val height: Int? = null,
     val contentType: ContentType = ContentType.JPEG,
     val memo: String = "",
+    val storageKey: String? = null,
 )

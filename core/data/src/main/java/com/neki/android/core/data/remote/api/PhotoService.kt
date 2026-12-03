@@ -2,6 +2,7 @@ package com.neki.android.core.data.remote.api
 
 import com.neki.android.core.data.remote.model.request.DeletePhotoRequest
 import com.neki.android.core.data.remote.model.request.RegisterPhotoRequest
+import com.neki.android.core.data.remote.model.request.ShareLinkRequest
 import com.neki.android.core.data.remote.model.request.UpdateFavoriteRequest
 import com.neki.android.core.data.remote.model.request.UpdateMemoRequest
 import com.neki.android.core.data.remote.model.response.BasicNullableResponse
@@ -9,6 +10,8 @@ import com.neki.android.core.data.remote.model.response.BasicResponse
 import com.neki.android.core.data.remote.model.response.FavoriteSummaryResponse
 import com.neki.android.core.data.remote.model.response.PhotoResponse
 import com.neki.android.core.data.remote.model.response.RegisterPhotoResponse
+import com.neki.android.core.data.remote.model.response.ShareLinkResponse
+import com.neki.android.core.data.remote.qualifier.SharedPhotoHttpClient
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
@@ -22,6 +25,7 @@ import javax.inject.Inject
 
 class PhotoService @Inject constructor(
     private val client: HttpClient,
+    @SharedPhotoHttpClient private val sharedPhotoClient: HttpClient,
 ) {
     // 사진 조회
     suspend fun getPhotos(
@@ -42,6 +46,13 @@ class PhotoService @Inject constructor(
     suspend fun registerPhoto(requestBody: RegisterPhotoRequest): BasicNullableResponse<RegisterPhotoResponse> {
         return client.post("/api/photos") { setBody(requestBody) }.body()
     }
+
+    suspend fun issueShareLink(requestBody: ShareLinkRequest): BasicResponse<ShareLinkResponse> {
+        return client.post(SHARE_LINK_PATH) { setBody(requestBody) }.body()
+    }
+
+    suspend fun getSharedPhoto(token: String): ByteArray =
+        sharedPhotoClient.get("$SHARE_LINK_PATH/$token").body()
 
     // 사진 삭제
     suspend fun deletePhoto(requestBody: DeletePhotoRequest): BasicNullableResponse<Unit> {
@@ -78,5 +89,9 @@ class PhotoService @Inject constructor(
     // 즐겨찾기 요약 조회
     suspend fun getFavoriteSummary(): BasicResponse<FavoriteSummaryResponse> {
         return client.get("/api/photos/favorite/summary").body()
+    }
+
+    companion object {
+        internal const val SHARE_LINK_PATH = "/api/media/shares"
     }
 }

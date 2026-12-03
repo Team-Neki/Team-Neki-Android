@@ -11,3 +11,6 @@ class NoMorePoseException(
     override val message: String,
     override val cause: Throwable?,
 ) : NekiApiException(code, message, cause)
+
+class SharedPhotoUnavailableException(code: Int) :
+    NekiApiException(code, "Shared photo is unavailable", cause = null)
