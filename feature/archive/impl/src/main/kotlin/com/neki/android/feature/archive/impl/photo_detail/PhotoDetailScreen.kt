@@ -1,5 +1,6 @@
 package com.neki.android.feature.archive.impl.photo_detail
 
+import android.content.ActivityNotFoundException
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
@@ -39,7 +40,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kakao.sdk.share.ShareClient
 import com.neki.android.core.designsystem.DevicePreview
 import com.neki.android.core.designsystem.modifier.noRippleClickableSingle
 import com.neki.android.core.designsystem.topbar.BackTitleOptionTopBar
@@ -70,12 +74,14 @@ internal fun PhotoDetailRoute(
 ) {
     val uiState by viewModel.store.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val nekiToast = remember { NekiToast(context) }
     val resultEventBus = LocalResultEventBus.current
     val pagerState = rememberPagerState(initialPage = uiState.currentPage) {
         uiState.photos.size.coerceAtLeast(1)
     }
     val coroutineScope = rememberCoroutineScope()
+    var isKakaoShareInProgress by remember { mutableStateOf(false) }
 
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
@@ -107,6 +113,28 @@ internal fun PhotoDetailRoute(
                     }
             }
 
+            is PhotoDetailSideEffect.LaunchKakaoTalkShare -> {
+                if (!isKakaoShareInProgress) {
+                    isKakaoShareInProgress = true
+                    coroutineScope.launch {
+                        try {
+                            val intent = createKakaoTalkShareIntent(context, sideEffect)
+                            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                                context.startActivity(intent)
+                            }
+                        } catch (_: ActivityNotFoundException) {
+                            nekiToast.showToast(text = "카카오톡을 열 수 없어요")
+                        } catch (_: KakaoTalkShareException) {
+                            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                                nekiToast.showToast(text = "카카오톡 공유에 실패했어요")
+                            }
+                        } finally {
+                            isKakaoShareInProgress = false
+                        }
+                    }
+                }
+            }
+
             is PhotoDetailSideEffect.AnimateToPage -> coroutineScope.launch {
                 pagerState.animateScrollToPage(
                     page = sideEffect.index,
@@ -125,8 +153,17 @@ internal fun PhotoDetailRoute(
 
     PhotoDetailScreen(
         uiState = uiState,
-        onIntent = viewModel.store::onIntent,
+        onIntent = { intent ->
+            if (intent == PhotoDetailIntent.ClickKakaoShareIcon &&
+                !ShareClient.instance.isKakaoTalkSharingAvailable(context)
+            ) {
+                nekiToast.showToast(text = "카카오톡을 설치한 뒤 다시 시도해 주세요")
+            } else {
+                viewModel.store.onIntent(intent)
+            }
+        },
         pagerState = pagerState,
+        isKakaoShareInProgress = isKakaoShareInProgress,
     )
 }
 
@@ -135,6 +172,7 @@ internal fun PhotoDetailScreen(
     uiState: PhotoDetailState = PhotoDetailState(),
     onIntent: (PhotoDetailIntent) -> Unit = {},
     pagerState: PagerState = rememberPagerState { uiState.photos.size.coerceAtLeast(1) },
+    isKakaoShareInProgress: Boolean = false,
 ) {
     val density = LocalDensity.current
     var actionBarHeightDp by remember { mutableStateOf(0.dp) }
@@ -168,9 +206,13 @@ internal fun PhotoDetailScreen(
                 },
                 isFavorite = uiState.photo.isFavorite,
                 hasMemo = uiState.photo.memo.isNotEmpty(),
+                canShareOnKakaoTalk = uiState.photos.isNotEmpty() && !uiState.isLoading &&
+                    !isKakaoShareInProgress && !pagerState.isScrollInProgress &&
+                    uiState.currentPage == pagerState.settledPage,
                 onClickDownload = { onIntent(PhotoDetailIntent.ClickDownloadIcon) },
                 onClickFavorite = { onIntent(PhotoDetailIntent.ClickFavoriteIcon) },
                 onClickMemo = { onIntent(PhotoDetailIntent.ClickMemoIcon) },
+                onClickKakaoShare = { onIntent(PhotoDetailIntent.ClickKakaoShareIcon) },
                 onClickDelete = { onIntent(PhotoDetailIntent.ClickDeleteIcon) },
             )
         }
