@@ -3,6 +3,7 @@
 
     <string name="top_level_nav_pose">포즈</string>
     <string name="top_level_nav_archive">아카이빙</string>
+    <string name="top_level_nav_event">이벤트</string>
     <string name="top_level_nav_map">네컷지도</string>
     <string name="top_level_nav_mypage">마이</string>
     <string name="add_photo_menu_qr">QR 인식</string>

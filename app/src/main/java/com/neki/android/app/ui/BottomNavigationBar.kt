@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -75,7 +76,11 @@ fun BottomNavigationBarItem(
     onClick: () -> Unit = {},
 ) {
     val icon = if (selected) tab.selectedIconRes else tab.unselectedIconRes
-    val iconColor = if (selected) NekiTheme.colorScheme.gray800 else NekiTheme.colorScheme.gray200
+    val iconColor = when {
+        selected && tab == TopLevelNavItem.EVENT -> Color.Unspecified
+        selected -> NekiTheme.colorScheme.gray800
+        else -> NekiTheme.colorScheme.gray200
+    }
     val textColor = if (selected) NekiTheme.colorScheme.gray800 else NekiTheme.colorScheme.gray500
     val textStyle = if (selected) NekiTheme.typography.caption12SemiBold else NekiTheme.typography.caption12Medium
 

@@ -42,6 +42,7 @@ import com.neki.android.core.ui.toast.NekiToast
 import com.neki.android.feature.archive.api.AddPhotoRequested
 import com.neki.android.feature.archive.api.ArchiveNavKey
 import com.neki.android.feature.archive.api.PhotoUploadedResult
+import com.neki.android.feature.event.api.EventNavKey
 import com.neki.android.feature.map.api.MapNavKey
 import com.neki.android.feature.mypage.api.MyPageNavKey
 import com.neki.android.feature.photo_upload.api.PhotoUploadNavKey
@@ -186,7 +187,11 @@ fun MainScreen(
             NavDisplay(
                 modifier = Modifier.padding(
                     when (currentKey) {
-                        ArchiveNavKey.Archive, PoseNavKey.PoseMain, MyPageNavKey.MyPage -> innerPadding
+                        ArchiveNavKey.Archive,
+                        PoseNavKey.PoseMain,
+                        EventNavKey.EventMain,
+                        MyPageNavKey.MyPage,
+                        -> innerPadding
                         is PoseNavKey.RandomPose -> PaddingValues(bottom = innerPadding.calculateBottomPadding())
                         MapNavKey.Map, is MapNavKey.Search -> PaddingValues.Zero
                         PhotoUploadNavKey.QRScan -> PaddingValues.Zero
