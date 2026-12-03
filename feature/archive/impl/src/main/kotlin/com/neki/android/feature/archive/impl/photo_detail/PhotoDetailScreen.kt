@@ -47,6 +47,7 @@ import com.kakao.sdk.share.ShareClient
 import com.neki.android.core.designsystem.DevicePreview
 import com.neki.android.core.designsystem.modifier.noRippleClickableSingle
 import com.neki.android.core.designsystem.topbar.BackTitleOptionTopBar
+import com.neki.android.core.designsystem.topbar.BackTitleTopBar
 import com.neki.android.core.designsystem.ui.theme.NekiTheme
 import com.neki.android.core.model.Photo
 import com.neki.android.core.navigation.result.LocalResultEventBus
@@ -173,20 +174,26 @@ internal fun PhotoDetailScreen(
     onIntent: (PhotoDetailIntent) -> Unit = {},
     pagerState: PagerState = rememberPagerState { uiState.photos.size.coerceAtLeast(1) },
     isKakaoShareInProgress: Boolean = false,
+    modifier: Modifier = Modifier,
+    sharedPhoto: SharedPhotoContent? = null,
 ) {
     val density = LocalDensity.current
     var actionBarHeightDp by remember { mutableStateOf(0.dp) }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(NekiTheme.colorScheme.white),
     ) {
-        BackTitleOptionTopBar(
-            title = uiState.photo.date,
-            onBack = { onIntent(PhotoDetailIntent.ClickBackIcon) },
-            onClickIcon = { onIntent(PhotoDetailIntent.ClickOptionIcon) },
-        )
+        if (sharedPhoto == null) {
+            BackTitleOptionTopBar(
+                title = uiState.photo.date,
+                onBack = { onIntent(PhotoDetailIntent.ClickBackIcon) },
+                onClickIcon = { onIntent(PhotoDetailIntent.ClickOptionIcon) },
+            )
+        } else {
+            BackTitleTopBar(title = "", onBack = { onIntent(PhotoDetailIntent.ClickBackIcon) })
+        }
 
         PhotoDetailPagerArea(
             modifier = Modifier
@@ -197,9 +204,10 @@ internal fun PhotoDetailScreen(
             actionBarHeightDp = actionBarHeightDp,
             pagerState = pagerState,
             onIntent = onIntent,
+            sharedPhoto = sharedPhoto,
         )
 
-        if (uiState.memoMode != MemoMode.Editing) {
+        if (sharedPhoto == null && uiState.memoMode != MemoMode.Editing) {
             PhotoDetailActionBar(
                 modifier = Modifier.onSizeChanged { size ->
                     actionBarHeightDp = with(density) { size.height.toDp() }
@@ -247,6 +255,11 @@ internal fun PhotoDetailScreen(
     }
 }
 
+internal class SharedPhotoContent(
+    val image: ByteArray,
+    val onImageError: () -> Unit,
+)
+
 @Composable
 private fun PhotoDetailPagerArea(
     modifier: Modifier,
@@ -254,6 +267,7 @@ private fun PhotoDetailPagerArea(
     actionBarHeightDp: Dp,
     pagerState: PagerState,
     onIntent: (PhotoDetailIntent) -> Unit,
+    sharedPhoto: SharedPhotoContent?,
 ) {
     val isMemoActive = uiState.memoMode == MemoMode.Expanded ||
         uiState.memoMode == MemoMode.Editing
@@ -271,11 +285,13 @@ private fun PhotoDetailPagerArea(
             val photo = uiState.photos.getOrNull(index)
 
             PhotoDetailImageItem(
-                imageUrl = photo?.imageUrl,
+                image = sharedPhoto?.image ?: photo?.imageUrl,
                 isScrollInProgress = pagerState.isScrollInProgress,
                 isTapEnabled = !isMemoActive,
                 onClickLeft = { onIntent(PhotoDetailIntent.ClickLeftPhoto) },
                 onClickRight = { onIntent(PhotoDetailIntent.ClickRightPhoto) },
+                contentDescription = if (sharedPhoto != null) "공유받은 사진" else null,
+                onImageError = sharedPhoto?.onImageError,
             )
         }
 

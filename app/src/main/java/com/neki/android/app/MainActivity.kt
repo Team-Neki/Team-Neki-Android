@@ -2,12 +2,14 @@ package com.neki.android.app
 
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.entryProvider
 import com.neki.android.app.main.MainRoute
+import com.neki.android.app.main.MainIntent
+import com.neki.android.app.main.MainViewModel
 import com.neki.android.core.dataapi.auth.AuthEvent
 import com.neki.android.core.dataapi.auth.AuthEventManager
 import com.neki.android.core.designsystem.ui.theme.NekiTheme
@@ -29,11 +33,12 @@ import com.neki.android.core.navigation.result.ResultEventBus
 import com.neki.android.core.navigation.root.RootNavKey
 import com.neki.android.core.navigation.root.RootNavigationState
 import com.neki.android.core.navigation.root.RootNavigator
+import com.neki.android.feature.archive.impl.shared_photo.SharedPhotoRoute
+import com.neki.android.feature.archive.impl.shared_photo.SharedPhotoViewModel
 import com.neki.android.feature.auth.api.AuthNavKey
 import com.neki.android.feature.auth.impl.navigation.authEntryProvider
 import com.neki.android.feature.photo_upload.api.navigateToQRScan
 import com.neki.android.feature.select_album.api.navigateToSelectAlbum
-import android.net.Uri
 import androidx.core.content.IntentCompat
 import com.neki.android.core.analytics.event.GlobalAnalyticsEvent
 import com.neki.android.core.analytics.logger.AnalyticsLogger
@@ -58,6 +63,11 @@ private fun Intent.extractShareUriStrings(): ImmutableList<String> {
     }
     return uris.map { it.toString() }.toImmutableList()
 }
+
+private const val SHARED_PHOTO_HOST = "neki.suitestudy.com"
+private const val SHARED_PHOTO_STATE = "shared_photo"
+private val sharedPhotoToken = Regex("[A-Za-z0-9_-]{43}")
+private class SharedPhotoRequest(val token: String?)
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -84,15 +94,21 @@ class MainActivity : ComponentActivity() {
     lateinit var analyticsLogger: AnalyticsLogger
 
     private var pendingShareUriStrings by mutableStateOf<ImmutableList<String>>(persistentListOf())
+    private var sharedPhotoRequest by mutableStateOf<SharedPhotoRequest?>(null)
+    private val mainViewModel: MainViewModel by viewModels()
+    private val sharedPhotoViewModel: SharedPhotoViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         if (savedInstanceState == null) {
+            openSharedPhotoLink(intent)
             pendingShareUriStrings = intent.extractShareUriStrings()
             if (intent.getBooleanExtra(NekiFirebaseMessagingService.EXTRA_FROM_NOTIFICATION, false)) {
                 analyticsLogger.log(GlobalAnalyticsEvent.NotificationClick)
             }
+        } else if (savedInstanceState.containsKey(SHARED_PHOTO_STATE)) {
+            showSharedPhoto(savedInstanceState.getString(SHARED_PHOTO_STATE), refresh = false)
         }
 
         enableEdgeToEdge(
@@ -107,8 +123,9 @@ class MainActivity : ComponentActivity() {
                 val resultBus = remember { ResultEventBus() }
                 NekiTheme {
                     CompositionLocalProvider(LocalResultEventBus provides resultBus) {
-                        when (rootNavigationState.currentRootKey) {
-                            is RootNavKey.Auth -> {
+                        when {
+                            sharedPhotoRequest != null -> SharedPhotoRoute(sharedPhotoViewModel, navigateBack = ::returnToHome)
+                            rootNavigationState.currentRootKey is RootNavKey.Auth -> {
                                 AuthScreen(
                                     currentKey = authNavigator.state.currentKey,
                                     entries = authNavigator.state.toEntries(
@@ -120,7 +137,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
 
-                            RootNavKey.Main -> {
+                            else -> {
                                 MainRoute(
                                     currentKey = mainNavigator.state.currentKey,
                                     currentTopLevelKey = mainNavigator.state.currentTopLevelKey,
@@ -136,6 +153,7 @@ class MainActivity : ComponentActivity() {
                                     navigateToSelectAlbum = { action -> mainNavigator.navigateToSelectAlbum(action) },
                                     pendingShareUriStrings = pendingShareUriStrings,
                                     onShareUrisConsumed = { pendingShareUriStrings = persistentListOf() },
+                                    viewModel = mainViewModel,
                                 )
                             }
                         }
@@ -148,12 +166,52 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (openSharedPhotoLink(intent)) return
         if (intent.getBooleanExtra(NekiFirebaseMessagingService.EXTRA_FROM_NOTIFICATION, false)) {
             analyticsLogger.log(GlobalAnalyticsEvent.NotificationClick)
         }
         val uriStrings = intent.extractShareUriStrings()
         if (uriStrings.isNotEmpty()) {
+            if (sharedPhotoRequest != null) returnToHome()
             pendingShareUriStrings = uriStrings
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        sharedPhotoRequest?.let { outState.putString(SHARED_PHOTO_STATE, it.token) }
+    }
+
+    private fun openSharedPhotoLink(intent: Intent): Boolean {
+        val link = intent.data ?: return false
+        if (intent.action != Intent.ACTION_VIEW || link.scheme != "https" || link.encodedAuthority != SHARED_PHOTO_HOST) {
+            return false
+        }
+        val prefix = if (BuildConfig.DEBUG) "/app/dev/share/photo/" else "/app/share/photo/"
+        val path = link.encodedPath?.takeIf { it.startsWith(prefix) } ?: return false
+        showSharedPhoto(path.removePrefix(prefix).takeIf(sharedPhotoToken::matches), refresh = true)
+        return true
+    }
+
+    private fun showSharedPhoto(token: String?, refresh: Boolean) {
+        sharedPhotoViewModel.openLink(token, refresh)
+        sharedPhotoRequest = SharedPhotoRequest(token)
+    }
+
+    private fun returnToHome() {
+        sharedPhotoViewModel.openLink(null)
+        sharedPhotoRequest = null
+        pendingShareUriStrings = persistentListOf()
+        mainNavigator.clear()
+        if (rootNavigationState.currentRootKey != RootNavKey.Main) return
+
+        val store = mainViewModel.store
+        val state = store.uiState.value
+        if (state.isShowAddPhotoBottomSheet) {
+            store.onIntent(MainIntent.DismissAddPhotoBottomSheet)
+        }
+        if (state.isShowSelectWithAlbumDialog) {
+            store.onIntent(MainIntent.DismissSelectWithAlbumDialog)
         }
     }
 
