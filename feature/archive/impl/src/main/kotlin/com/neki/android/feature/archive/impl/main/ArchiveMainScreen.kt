@@ -38,10 +38,12 @@ import com.neki.android.core.designsystem.modifier.noRippleClickableSingle
 import com.neki.android.core.designsystem.ui.theme.NekiTheme
 import com.neki.android.core.model.AlbumPreview
 import com.neki.android.core.model.Photo
+import com.neki.android.core.navigation.result.LocalResultEventBus
 import com.neki.android.core.ui.component.LoadingDialog
 import com.neki.android.core.ui.component.NotificationGuideDialog
 import com.neki.android.core.ui.compose.launchAppSettings
 import com.neki.android.core.ui.compose.rememberAppSettingsLauncher
+import com.neki.android.feature.archive.api.AddPhotoRequested
 import com.neki.android.feature.archive.api.ArchiveNavKey
 import com.neki.android.core.ui.compose.collectWithLifecycle
 import com.neki.android.core.ui.toast.NekiToast
@@ -53,7 +55,7 @@ import com.neki.android.feature.archive.impl.main.component.ArchiveMainPhotoItem
 import com.neki.android.feature.archive.impl.main.component.ArchiveMainTitleRow
 import com.neki.android.feature.archive.impl.main.component.ArchiveMainTopBar
 import com.neki.android.feature.archive.impl.component.EmptyPhotoContent
-import com.neki.android.feature.archive.impl.main.component.GotoTopButton
+import com.neki.android.feature.archive.impl.main.component.ArchiveAddPhotoButton
 import kotlinx.collections.immutable.persistentListOf
 
 @Composable
@@ -69,6 +71,7 @@ internal fun ArchiveMainRoute(
 ) {
     val uiState by viewModel.store.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val resultBus = LocalResultEventBus.current
     val activity = LocalActivity.current!!
     val lazyState = rememberLazyStaggeredGridState()
     val nekiToast = remember { NekiToast(context) }
@@ -156,7 +159,7 @@ internal fun ArchiveMainRoute(
                 ArchiveNavKey.PhotoDetail(photos = sideEffect.photos, initialIndex = sideEffect.index),
             )
 
-            ArchiveMainSideEffect.ScrollToTop -> lazyState.animateScrollToItem(0)
+            ArchiveMainSideEffect.OpenAddPhotoMenu -> resultBus.sendResult(result = AddPhotoRequested, allowDuplicate = false)
             is ArchiveMainSideEffect.ShowToastMessage -> nekiToast.showToast(text = sideEffect.message)
         }
     }
@@ -199,12 +202,11 @@ internal fun ArchiveMainScreen(
             )
         }
 
-        GotoTopButton(
+        ArchiveAddPhotoButton(
+            onClick = { onIntent(ArchiveMainIntent.ClickAddPhoto) },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 20.dp),
-            visible = !lazyState.isScrollInProgress && lazyState.firstVisibleItemIndex != 0,
-            onClick = { onIntent(ArchiveMainIntent.ClickGoToTopButton) },
+                .padding(end = 20.dp, bottom = 16.dp),
         )
     }
 

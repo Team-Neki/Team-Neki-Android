@@ -48,20 +48,26 @@ class MainViewModel @Inject constructor(
     ) {
         when (intent) {
             MainIntent.EnterMainScreen -> updateNotificationToken()
-            MainIntent.ClickAddPhotoFab -> reduce { copy(isShowAddPhotoBottomSheet = true) }
-            MainIntent.DismissAddPhotoBottomSheet -> reduce { copy(isShowAddPhotoBottomSheet = false) }
+            MainIntent.ShowAddPhotoMenu -> reduce { copy(isShowAddPhotoMenu = true) }
+            MainIntent.DismissAddPhotoMenu -> reduce { copy(isShowAddPhotoMenu = false) }
             MainIntent.ClickQRScan -> {
-                reduce { copy(isShowAddPhotoBottomSheet = false) }
+                reduce { copy(isShowAddPhotoMenu = false) }
                 postSideEffect(MainSideEffect.NavigateToQRScan)
             }
 
             MainIntent.ClickGalleryUpload -> {
-                reduce { copy(isShowAddPhotoBottomSheet = false) }
+                reduce { copy(isShowAddPhotoMenu = false) }
                 postSideEffect(MainSideEffect.OpenGallery)
             }
 
             is MainIntent.SelectGalleryImage -> reduce { copy(isShowSelectWithAlbumDialog = true, selectedUris = intent.uris.toImmutableList()) }
-            is MainIntent.ShareImageReceived -> reduce { copy(isShowSelectWithAlbumDialog = true, selectedUris = intent.uris.toImmutableList()) }
+            is MainIntent.ShareImageReceived -> reduce {
+                copy(
+                    isShowAddPhotoMenu = false,
+                    isShowSelectWithAlbumDialog = true,
+                    selectedUris = intent.uris.toImmutableList(),
+                )
+            }
             is MainIntent.QRCodeScanned -> reduce { copy(scannedImageUrl = intent.imageUrl, isShowSelectWithAlbumDialog = true) }
             MainIntent.DismissSelectWithAlbumDialog -> reduce {
                 copy(
