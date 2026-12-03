@@ -119,6 +119,9 @@ class PhotoDetailViewModel @AssistedInject constructor(
 
             // ActionBar Intent
             PhotoDetailIntent.ClickKakaoShareIcon -> issueShareLink(state, reduce, postSideEffect)
+            PhotoDetailIntent.ClickInstagramStoryIcon -> {
+                postSideEffect(PhotoDetailSideEffect.LaunchInstagramStory(state.photo.imageUrl))
+            }
             PhotoDetailIntent.ClickDownloadIcon -> postSideEffect(PhotoDetailSideEffect.DownloadImage(state.photo.imageUrl))
             PhotoDetailIntent.ClickFavoriteIcon -> handleFavoriteToggle(state, reduce)
             is PhotoDetailIntent.FavoriteCommitted -> {

@@ -60,8 +60,10 @@ import com.neki.android.feature.archive.impl.component.DeletePhotoDialog
 import com.neki.android.feature.archive.impl.photo_detail.component.MemoTextField
 import com.neki.android.feature.archive.impl.photo_detail.component.PhotoDetailActionBar
 import com.neki.android.feature.archive.impl.photo_detail.component.PhotoDetailImageItem
+import com.neki.android.feature.archive.impl.photo_detail.instagram.shareInstagramStory
 import com.neki.android.feature.archive.impl.util.ImageDownloader
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -83,6 +85,7 @@ internal fun PhotoDetailRoute(
     }
     val coroutineScope = rememberCoroutineScope()
     var isKakaoShareInProgress by remember { mutableStateOf(false) }
+    var isInstagramShareInProgress by remember { mutableStateOf(false) }
 
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.collect { page ->
@@ -136,6 +139,24 @@ internal fun PhotoDetailRoute(
                 }
             }
 
+            is PhotoDetailSideEffect.LaunchInstagramStory -> {
+                if (!isInstagramShareInProgress) {
+                    isInstagramShareInProgress = true
+                    coroutineScope.launch {
+                        val canLaunch = { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
+                        try {
+                            shareInstagramStory(context, sideEffect.imageUrl, canLaunch)
+                        } catch (error: CancellationException) {
+                            throw error
+                        } catch (_: Exception) {
+                            if (canLaunch()) nekiToast.showToast(text = "공유하지 못했어요. 다시 시도해 주세요")
+                        } finally {
+                            isInstagramShareInProgress = false
+                        }
+                    }
+                }
+            }
+
             is PhotoDetailSideEffect.AnimateToPage -> coroutineScope.launch {
                 pagerState.animateScrollToPage(
                     page = sideEffect.index,
@@ -165,6 +186,7 @@ internal fun PhotoDetailRoute(
         },
         pagerState = pagerState,
         isKakaoShareInProgress = isKakaoShareInProgress,
+        isInstagramShareInProgress = isInstagramShareInProgress,
     )
 }
 
@@ -174,6 +196,7 @@ internal fun PhotoDetailScreen(
     onIntent: (PhotoDetailIntent) -> Unit = {},
     pagerState: PagerState = rememberPagerState { uiState.photos.size.coerceAtLeast(1) },
     isKakaoShareInProgress: Boolean = false,
+    isInstagramShareInProgress: Boolean = false,
     modifier: Modifier = Modifier,
     sharedPhoto: SharedPhotoContent? = null,
 ) {
@@ -208,19 +231,21 @@ internal fun PhotoDetailScreen(
         )
 
         if (sharedPhoto == null && uiState.memoMode != MemoMode.Editing) {
+            val isPhotoSettled = uiState.photos.isNotEmpty() && !uiState.isLoading &&
+                !pagerState.isScrollInProgress && uiState.currentPage == pagerState.settledPage
             PhotoDetailActionBar(
                 modifier = Modifier.onSizeChanged { size ->
                     actionBarHeightDp = with(density) { size.height.toDp() }
                 },
                 isFavorite = uiState.photo.isFavorite,
                 hasMemo = uiState.photo.memo.isNotEmpty(),
-                canShareOnKakaoTalk = uiState.photos.isNotEmpty() && !uiState.isLoading &&
-                    !isKakaoShareInProgress && !pagerState.isScrollInProgress &&
-                    uiState.currentPage == pagerState.settledPage,
+                canShareOnKakaoTalk = isPhotoSettled && !isKakaoShareInProgress,
+                canShareOnInstagram = isPhotoSettled && uiState.photo.imageUrl.isNotBlank() && !isInstagramShareInProgress,
                 onClickDownload = { onIntent(PhotoDetailIntent.ClickDownloadIcon) },
                 onClickFavorite = { onIntent(PhotoDetailIntent.ClickFavoriteIcon) },
                 onClickMemo = { onIntent(PhotoDetailIntent.ClickMemoIcon) },
                 onClickKakaoShare = { onIntent(PhotoDetailIntent.ClickKakaoShareIcon) },
+                onClickInstagram = { onIntent(PhotoDetailIntent.ClickInstagramStoryIcon) },
                 onClickDelete = { onIntent(PhotoDetailIntent.ClickDeleteIcon) },
             )
         }

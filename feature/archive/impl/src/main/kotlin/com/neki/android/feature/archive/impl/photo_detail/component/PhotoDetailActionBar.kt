@@ -19,6 +19,7 @@ import com.neki.android.core.designsystem.R
 import com.neki.android.core.designsystem.actionbar.NekiActionBar
 import com.neki.android.core.designsystem.button.NekiIconButton
 import com.neki.android.core.designsystem.ui.theme.NekiTheme
+import com.neki.android.feature.archive.impl.R as ArchiveR
 
 @Composable
 internal fun PhotoDetailActionBar(
@@ -26,10 +27,12 @@ internal fun PhotoDetailActionBar(
     hasMemo: Boolean,
     modifier: Modifier = Modifier,
     canShareOnKakaoTalk: Boolean = true,
+    canShareOnInstagram: Boolean = true,
     onClickDownload: () -> Unit = {},
     onClickFavorite: () -> Unit = {},
     onClickMemo: () -> Unit = {},
     onClickKakaoShare: () -> Unit = {},
+    onClickInstagram: () -> Unit = {},
     onClickDelete: () -> Unit = {},
 ) {
     NekiActionBar(
@@ -93,6 +96,17 @@ internal fun PhotoDetailActionBar(
                             tint = Color.Unspecified,
                         )
                     }
+                }
+                NekiIconButton(
+                    enabled = canShareOnInstagram,
+                    onClick = onClickInstagram,
+                ) {
+                    Icon(
+                        modifier = Modifier.size(28.dp),
+                        imageVector = ImageVector.vectorResource(ArchiveR.drawable.icon_instagram_story),
+                        contentDescription = "인스타그램 스토리 공유",
+                        tint = NekiTheme.colorScheme.gray700,
+                    )
                 }
             }
             NekiIconButton(

@@ -38,6 +38,7 @@ sealed interface PhotoDetailIntent {
 
     // ActionBar Intent
     data object ClickKakaoShareIcon : PhotoDetailIntent
+    data object ClickInstagramStoryIcon : PhotoDetailIntent
     data object ClickDownloadIcon : PhotoDetailIntent
     data object ClickFavoriteIcon : PhotoDetailIntent
     data class FavoriteCommitted(val photoId: Long, val newFavorite: Boolean) : PhotoDetailIntent
@@ -64,6 +65,7 @@ sealed interface PhotoDetailSideEffect {
     data object NotifyPhotoUpdated : PhotoDetailSideEffect
     data class ShowToastMessage(val message: String) : PhotoDetailSideEffect
     data class DownloadImage(val imageUrl: String) : PhotoDetailSideEffect
+    data class LaunchInstagramStory(val imageUrl: String) : PhotoDetailSideEffect
     data class LaunchKakaoTalkShare(
         val link: PhotoShareLink,
         val width: Int?,
