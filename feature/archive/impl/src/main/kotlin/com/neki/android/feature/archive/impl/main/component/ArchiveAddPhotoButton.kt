@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -23,6 +24,20 @@ import com.neki.android.core.designsystem.R as DesignR
 
 @Composable
 internal fun ArchiveAddPhotoButton(
+    lazyState: LazyStaggeredGridState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ArchiveAddPhotoButton(
+        showLabel = !lazyState.canScrollBackward,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun ArchiveAddPhotoButton(
+    showLabel: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -38,15 +53,21 @@ internal fun ArchiveAddPhotoButton(
         contentColor = NekiTheme.colorScheme.white,
     ) {
         Row(
-            modifier = Modifier.padding(start = 18.dp, end = 22.dp),
+            modifier = if (showLabel) {
+                Modifier.padding(start = 18.dp, end = 22.dp)
+            } else {
+                Modifier.padding(horizontal = 13.dp)
+            },
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 painter = painterResource(DesignR.drawable.icon_plus),
-                contentDescription = null,
+                contentDescription = if (showLabel) null else label,
             )
-            Text(text = label, style = NekiTheme.typography.body16SemiBold)
+            if (showLabel) {
+                Text(text = label, style = NekiTheme.typography.body16SemiBold)
+            }
         }
     }
 }
@@ -55,6 +76,9 @@ internal fun ArchiveAddPhotoButton(
 @Composable
 private fun ArchiveAddPhotoButtonPreview() {
     NekiTheme {
-        ArchiveAddPhotoButton(onClick = {})
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            ArchiveAddPhotoButton(showLabel = true, onClick = {})
+            ArchiveAddPhotoButton(showLabel = false, onClick = {})
+        }
     }
 }

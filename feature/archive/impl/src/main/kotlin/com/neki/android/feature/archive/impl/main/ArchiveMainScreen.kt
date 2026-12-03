@@ -203,6 +203,7 @@ internal fun ArchiveMainScreen(
         }
 
         ArchiveAddPhotoButton(
+            lazyState = lazyState,
             onClick = { onIntent(ArchiveMainIntent.ClickAddPhoto) },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -290,7 +291,7 @@ private fun ArchiveMainContent(
         item(span = StaggeredGridItemSpan.FullLine) {
             ArchiveMainTitleRow(
                 title = "앨범",
-                textButtonTitle = "전체 보기",
+                textButtonTitle = "전체 앨범",
                 onClickShowAllAlbum = onClickShowAllAlbum,
             )
         }
