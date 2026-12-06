@@ -16,6 +16,7 @@ import com.neki.android.core.model.AlbumPreview
 import com.neki.android.core.model.Photo
 import com.neki.android.core.model.PhotoPage
 import com.neki.android.core.model.PhotoShareLink
+import com.neki.android.core.model.SharedPhoto
 import com.neki.android.core.model.SortOrder
 import com.neki.android.core.model.UploadType
 import io.ktor.client.plugins.ClientRequestException
@@ -76,7 +77,7 @@ class PhotoRepositoryImpl @Inject constructor(
         photoService.issueShareLink(ShareLinkRequest(storageKey = storageKey)).data.toModel()
     }
 
-    override suspend fun getSharedPhoto(token: String): Result<ByteArray> = runSuspendCatching {
+    override suspend fun getSharedPhoto(token: String): Result<SharedPhoto> = runSuspendCatching {
         try {
             photoService.getSharedPhoto(token)
         } catch (error: ClientRequestException) {

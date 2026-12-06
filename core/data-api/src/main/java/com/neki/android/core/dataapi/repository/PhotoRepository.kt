@@ -5,6 +5,7 @@ import com.neki.android.core.model.AlbumPreview
 import com.neki.android.core.model.Photo
 import com.neki.android.core.model.PhotoPage
 import com.neki.android.core.model.PhotoShareLink
+import com.neki.android.core.model.SharedPhoto
 import com.neki.android.core.model.SortOrder
 import com.neki.android.core.model.UploadType
 import kotlinx.coroutines.flow.Flow
@@ -30,7 +31,7 @@ interface PhotoRepository {
 
     suspend fun issueShareLink(storageKey: String): Result<PhotoShareLink>
 
-    suspend fun getSharedPhoto(token: String): Result<ByteArray>
+    suspend fun getSharedPhoto(token: String): Result<SharedPhoto>
 
     suspend fun updateMemo(photoId: Long, memo: String): Result<Unit>
 

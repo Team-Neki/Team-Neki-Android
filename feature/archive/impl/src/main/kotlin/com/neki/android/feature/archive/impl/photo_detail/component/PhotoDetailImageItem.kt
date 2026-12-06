@@ -18,13 +18,11 @@ import net.engawapg.lib.zoomable.zoomable
 
 @Composable
 internal fun PhotoDetailImageItem(
-    image: Any?,
+    imageUrl: String?,
     isScrollInProgress: Boolean,
     isTapEnabled: Boolean,
     onClickLeft: () -> Unit,
     onClickRight: () -> Unit,
-    contentDescription: String? = null,
-    onImageError: (() -> Unit)? = null,
 ) {
     val zoomState = rememberZoomState()
     var contentWidth by remember { mutableIntStateOf(0) }
@@ -53,11 +51,10 @@ internal fun PhotoDetailImageItem(
                         }
                     },
                 ),
-            model = image,
-            contentDescription = contentDescription,
+            model = imageUrl,
+            contentDescription = null,
             contentScale = ContentScale.Fit,
             onSuccess = { state -> zoomState.setContentSize(state.painter.intrinsicSize) },
-            onError = { onImageError?.invoke() },
         )
     }
 }

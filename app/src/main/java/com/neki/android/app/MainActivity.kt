@@ -7,10 +7,13 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +69,7 @@ private fun Intent.extractShareUriStrings(): ImmutableList<String> {
 
 private const val SHARED_PHOTO_HOST = "neki.suitestudy.com"
 private const val SHARED_PHOTO_STATE = "shared_photo"
+private const val SHARED_PHOTO_LOGIN_STATE = "shared_photo_login"
 private val sharedPhotoToken = Regex("[A-Za-z0-9_-]{43}")
 private class SharedPhotoRequest(val token: String?)
 
@@ -95,6 +99,7 @@ class MainActivity : ComponentActivity() {
 
     private var pendingShareUriStrings by mutableStateOf<ImmutableList<String>>(persistentListOf())
     private var sharedPhotoRequest by mutableStateOf<SharedPhotoRequest?>(null)
+    private var isSigningInForSharedPhoto by mutableStateOf(false)
     private val mainViewModel: MainViewModel by viewModels()
     private val sharedPhotoViewModel: SharedPhotoViewModel by viewModels()
 
@@ -109,6 +114,7 @@ class MainActivity : ComponentActivity() {
             }
         } else if (savedInstanceState.containsKey(SHARED_PHOTO_STATE)) {
             showSharedPhoto(savedInstanceState.getString(SHARED_PHOTO_STATE), refresh = false)
+            isSigningInForSharedPhoto = savedInstanceState.getBoolean(SHARED_PHOTO_LOGIN_STATE)
         }
 
         enableEdgeToEdge(
@@ -121,47 +127,73 @@ class MainActivity : ComponentActivity() {
         setContent {
             NekiTheme {
                 val resultBus = remember { ResultEventBus() }
-                NekiTheme {
-                    CompositionLocalProvider(LocalResultEventBus provides resultBus) {
-                        when {
-                            sharedPhotoRequest != null -> SharedPhotoRoute(sharedPhotoViewModel, navigateBack = ::returnToHome)
-                            rootNavigationState.currentRootKey is RootNavKey.Auth -> {
-                                AuthScreen(
-                                    currentKey = authNavigator.state.currentKey,
-                                    entries = authNavigator.state.toEntries(
-                                        entryProvider = entryProvider {
-                                            authEntryProvider(rootNavigator, authNavigator).invoke(this)
-                                        },
-                                    ),
-                                    onBack = { authNavigator.goBack() },
-                                )
-                            }
+                CompositionLocalProvider(LocalResultEventBus provides resultBus) {
+                    val isLoggedIn = rootNavigationState.currentRootKey == RootNavKey.Main
+                    val isCheckingAuth = !isLoggedIn && authNavigator.state.currentKey == AuthNavKey.Splash
+                    val sharedPhoto = sharedPhotoRequest
 
-                            else -> {
-                                MainRoute(
-                                    currentKey = mainNavigator.state.currentKey,
-                                    currentTopLevelKey = mainNavigator.state.currentTopLevelKey,
-                                    topLevelKeys = mainNavigator.state.topLevelKeys,
-                                    entries = mainNavigator.state.toEntries(
-                                        entryProvider = entryProvider {
-                                            entryProviderScopes.forEach { builder -> this.builder() }
-                                        },
-                                    ),
-                                    onTabSelected = { mainNavigator.navigate(it) },
-                                    onBack = { mainNavigator.goBack() },
-                                    navigateToQRScan = mainNavigator::navigateToQRScan,
-                                    navigateToSelectAlbum = { action -> mainNavigator.navigateToSelectAlbum(action) },
-                                    pendingShareUriStrings = pendingShareUriStrings,
-                                    onShareUrisConsumed = { pendingShareUriStrings = persistentListOf() },
-                                    viewModel = mainViewModel,
-                                )
-                            }
+                    LaunchedEffect(isLoggedIn, isSigningInForSharedPhoto, sharedPhoto) {
+                        if (isLoggedIn && isSigningInForSharedPhoto && sharedPhoto != null) {
+                            showSharedPhoto(sharedPhoto.token, refresh = true)
                         }
+                    }
+
+                    if (sharedPhoto != null && !isSigningInForSharedPhoto && !isCheckingAuth) {
+                        SharedPhotoRoute(
+                            viewModel = sharedPhotoViewModel,
+                            isLoggedIn = isLoggedIn,
+                            navigateBack = ::returnToHome,
+                            navigateToLogin = { isSigningInForSharedPhoto = true },
+                            prepareHome = ::prepareHome,
+                            background = { DefaultContent() },
+                        )
+                    } else {
+                        DefaultContent()
                     }
                 }
             }
         }
         observeAuthEvents()
+    }
+
+    @Composable
+    private fun DefaultContent() {
+        if (rootNavigationState.currentRootKey is RootNavKey.Auth) {
+            val currentKey = authNavigator.state.currentKey
+            AuthScreen(
+                currentKey = currentKey,
+                entries = authNavigator.state.toEntries(
+                    entryProvider = entryProvider {
+                        authEntryProvider(rootNavigator, authNavigator).invoke(this)
+                    },
+                ),
+                onBack = { authNavigator.goBack() },
+            )
+            BackHandler(
+                enabled = isSigningInForSharedPhoto &&
+                    (currentKey == AuthNavKey.Login || currentKey == AuthNavKey.Onboarding),
+            ) {
+                isSigningInForSharedPhoto = false
+            }
+        } else {
+            MainRoute(
+                currentKey = mainNavigator.state.currentKey,
+                currentTopLevelKey = mainNavigator.state.currentTopLevelKey,
+                topLevelKeys = mainNavigator.state.topLevelKeys,
+                entries = mainNavigator.state.toEntries(
+                    entryProvider = entryProvider {
+                        entryProviderScopes.forEach { builder -> this.builder() }
+                    },
+                ),
+                onTabSelected = { mainNavigator.navigate(it) },
+                onBack = { mainNavigator.goBack() },
+                navigateToQRScan = mainNavigator::navigateToQRScan,
+                navigateToSelectAlbum = { action -> mainNavigator.navigateToSelectAlbum(action) },
+                pendingShareUriStrings = pendingShareUriStrings,
+                onShareUrisConsumed = { pendingShareUriStrings = persistentListOf() },
+                viewModel = mainViewModel,
+            )
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -179,7 +211,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        sharedPhotoRequest?.let { outState.putString(SHARED_PHOTO_STATE, it.token) }
+        sharedPhotoRequest?.let {
+            outState.putString(SHARED_PHOTO_STATE, it.token)
+            outState.putBoolean(SHARED_PHOTO_LOGIN_STATE, isSigningInForSharedPhoto)
+        }
     }
 
     private fun openSharedPhotoLink(intent: Intent): Boolean {
@@ -195,12 +230,18 @@ class MainActivity : ComponentActivity() {
 
     private fun showSharedPhoto(token: String?, refresh: Boolean) {
         sharedPhotoViewModel.openLink(token, refresh)
+        isSigningInForSharedPhoto = false
         sharedPhotoRequest = SharedPhotoRequest(token)
     }
 
     private fun returnToHome() {
         sharedPhotoViewModel.openLink(null)
+        isSigningInForSharedPhoto = false
         sharedPhotoRequest = null
+        prepareHome()
+    }
+
+    private fun prepareHome() {
         pendingShareUriStrings = persistentListOf()
         mainNavigator.clear()
         if (rootNavigationState.currentRootKey != RootNavKey.Main) return
