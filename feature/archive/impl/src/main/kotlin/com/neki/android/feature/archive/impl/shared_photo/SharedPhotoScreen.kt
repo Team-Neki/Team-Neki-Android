@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
@@ -261,8 +262,13 @@ private fun SharedPhotoUnavailableDialog(onConfirm: () -> Unit) {
         title = stringResource(R.string.shared_photo_unavailable_title),
         content = stringResource(R.string.shared_photo_unavailable_message),
         buttonText = stringResource(R.string.shared_photo_confirm),
-        onDismissRequest = {},
+        onDismissRequest = onConfirm,
         onClick = onConfirm,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+        ),
     )
 }
 
