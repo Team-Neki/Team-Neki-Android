@@ -23,8 +23,6 @@ import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
-import io.ktor.http.ContentType
-import io.ktor.http.contentType
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
 import javax.inject.Inject
@@ -61,9 +59,6 @@ class PhotoService @Inject constructor(
         val response = sharedPhotoClient.get("$SHARE_LINK_PATH/$token")
         return SharedPhoto(
             image = response.body<ByteArray>(),
-            mimeType = response.contentType()?.withoutParameters()
-                ?.takeIf { it.match(ContentType.Image.Any) }
-                ?.toString(),
             expiresAt = response.shareExpiresAt(),
         )
     }

@@ -47,7 +47,6 @@ import com.neki.android.core.designsystem.topbar.BackTitleTopBar
 import com.neki.android.core.designsystem.ui.theme.NekiTheme
 import com.neki.android.core.ui.component.LoadingIndicator
 import com.neki.android.core.ui.compose.collectWithLifecycle
-import com.neki.android.core.ui.toast.NekiToast
 import com.neki.android.feature.archive.impl.R
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
@@ -59,15 +58,11 @@ private val shareExpiryFormat = DateTimeFormatter.ofPattern("yy.MM.dd", Locale.R
 @Composable
 fun SharedPhotoRoute(
     viewModel: SharedPhotoViewModel,
-    isLoggedIn: Boolean,
     navigateBack: () -> Unit,
-    navigateToLogin: () -> Unit,
     prepareHome: () -> Unit,
     background: @Composable () -> Unit,
 ) {
     val state by viewModel.store.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val toast = remember(context) { NekiToast(context) }
     val unavailable = state == SharedPhotoState.Unavailable
     val onBack = { viewModel.store.onIntent(SharedPhotoIntent.Back) }
 
@@ -75,19 +70,7 @@ fun SharedPhotoRoute(
     LaunchedEffect(unavailable) {
         if (unavailable) prepareHome()
     }
-    viewModel.store.sideEffects.collectWithLifecycle { effect ->
-        when (effect) {
-            SharedPhotoEffect.NavigateBack -> navigateBack()
-            SharedPhotoEffect.NavigateToLogin -> navigateToLogin()
-            is SharedPhotoEffect.SaveResult -> {
-                val current = viewModel.store.uiState.value
-                if (current is SharedPhotoState.Loaded && current.photo === effect.photo) {
-                    val message = if (effect.succeeded) R.string.shared_photo_saved else R.string.shared_photo_save_failed
-                    toast.showToast(context.getString(message))
-                }
-            }
-        }
-    }
+    viewModel.store.sideEffects.collectWithLifecycle { navigateBack() }
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (unavailable) background()
@@ -96,7 +79,6 @@ fun SharedPhotoRoute(
             is SharedPhotoState.Loaded -> SharedPhotoScreen(
                 state = current,
                 onBack = onBack,
-                onSave = { viewModel.store.onIntent(SharedPhotoIntent.Save(isLoggedIn)) },
                 onRetry = { viewModel.store.onIntent(SharedPhotoIntent.Retry) },
             )
 
@@ -113,7 +95,6 @@ fun SharedPhotoRoute(
 private fun SharedPhotoScreen(
     state: SharedPhotoState.Loaded,
     onBack: () -> Unit,
-    onSave: () -> Unit,
     onRetry: () -> Unit,
 ) {
     val sizeResolver = rememberConstraintsSizeResolver()
@@ -131,9 +112,7 @@ private fun SharedPhotoScreen(
 
     SharedPhotoLayout(
         expiresAt = state.photo.expiresAt,
-        canSave = imageState is AsyncImagePainter.State.Success && !state.isSaving,
         onBack = onBack,
-        onSave = onSave,
     ) { modifier ->
         BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
             val intrinsicSize = painter.intrinsicSize
@@ -171,9 +150,7 @@ private fun SharedPhotoScreen(
 @Composable
 private fun SharedPhotoLayout(
     expiresAt: OffsetDateTime?,
-    canSave: Boolean,
     onBack: () -> Unit,
-    onSave: () -> Unit,
     image: @Composable (Modifier) -> Unit,
 ) {
     Column(
@@ -205,11 +182,12 @@ private fun SharedPhotoLayout(
             }
         }
 
+        // TODO(#347): 서버 API가 제공되면 공유 사진을 내 네키 보관함에 저장하도록 연결한다.
         NekiButton(
             modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp).heightIn(min = 56.dp),
             shape = RoundedCornerShape(12.dp),
-            onClick = onSave,
-            enabled = canSave,
+            onClick = {},
+            enabled = false,
             containerColor = NekiTheme.colorScheme.gray50,
             contentColor = NekiTheme.colorScheme.gray900,
             disabledContainerColor = NekiTheme.colorScheme.gray50,
@@ -278,9 +256,7 @@ private fun SharedPhotoScreenPreview() {
     NekiTheme {
         SharedPhotoLayout(
             expiresAt = OffsetDateTime.parse("2026-10-23T23:59:59+09:00"),
-            canSave = true,
             onBack = {},
-            onSave = {},
         ) { modifier ->
             Box(modifier = modifier.background(NekiTheme.colorScheme.gray50))
         }
