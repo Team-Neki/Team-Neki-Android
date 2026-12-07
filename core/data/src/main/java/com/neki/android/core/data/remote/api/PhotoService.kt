@@ -2,6 +2,7 @@ package com.neki.android.core.data.remote.api
 
 import com.neki.android.core.data.remote.model.request.DeletePhotoRequest
 import com.neki.android.core.data.remote.model.request.RegisterPhotoRequest
+import com.neki.android.core.data.remote.model.request.ShareLinkRequest
 import com.neki.android.core.data.remote.model.request.UpdateFavoriteRequest
 import com.neki.android.core.data.remote.model.request.UpdateMemoRequest
 import com.neki.android.core.data.remote.model.response.BasicNullableResponse
@@ -9,6 +10,9 @@ import com.neki.android.core.data.remote.model.response.BasicResponse
 import com.neki.android.core.data.remote.model.response.FavoriteSummaryResponse
 import com.neki.android.core.data.remote.model.response.PhotoResponse
 import com.neki.android.core.data.remote.model.response.RegisterPhotoResponse
+import com.neki.android.core.data.remote.model.response.ShareLinkResponse
+import com.neki.android.core.data.remote.qualifier.SharedPhotoHttpClient
+import com.neki.android.core.model.SharedPhoto
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
@@ -18,10 +22,14 @@ import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import java.time.OffsetDateTime
+import java.time.format.DateTimeParseException
 import javax.inject.Inject
 
 class PhotoService @Inject constructor(
     private val client: HttpClient,
+    @SharedPhotoHttpClient private val sharedPhotoClient: HttpClient,
 ) {
     // 사진 조회
     suspend fun getPhotos(
@@ -41,6 +49,27 @@ class PhotoService @Inject constructor(
     // 사진 등록
     suspend fun registerPhoto(requestBody: RegisterPhotoRequest): BasicNullableResponse<RegisterPhotoResponse> {
         return client.post("/api/photos") { setBody(requestBody) }.body()
+    }
+
+    suspend fun issueShareLink(requestBody: ShareLinkRequest): BasicResponse<ShareLinkResponse> {
+        return client.post(SHARE_LINK_PATH) { setBody(requestBody) }.body()
+    }
+
+    suspend fun getSharedPhoto(token: String): SharedPhoto {
+        val response = sharedPhotoClient.get("$SHARE_LINK_PATH/$token")
+        return SharedPhoto(
+            image = response.body<ByteArray>(),
+            expiresAt = response.shareExpiresAt(),
+        )
+    }
+
+    private fun HttpResponse.shareExpiresAt(): OffsetDateTime? {
+        val value = headers["X-Share-Expires-At"] ?: return null
+        return try {
+            OffsetDateTime.parse(value)
+        } catch (_: DateTimeParseException) {
+            null
+        }
     }
 
     // 사진 삭제
@@ -78,5 +107,9 @@ class PhotoService @Inject constructor(
     // 즐겨찾기 요약 조회
     suspend fun getFavoriteSummary(): BasicResponse<FavoriteSummaryResponse> {
         return client.get("/api/photos/favorite/summary").body()
+    }
+
+    companion object {
+        internal const val SHARE_LINK_PATH = "/api/media/shares"
     }
 }

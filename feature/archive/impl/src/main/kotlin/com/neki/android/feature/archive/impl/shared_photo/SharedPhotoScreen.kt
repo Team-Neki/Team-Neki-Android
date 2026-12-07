@@ -1,0 +1,270 @@
+package com.neki.android.feature.archive.impl.shared_photo
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImagePainter
+import coil3.compose.rememberAsyncImagePainter
+import coil3.compose.rememberConstraintsSizeResolver
+import coil3.request.ImageRequest
+import com.neki.android.core.designsystem.DevicePreview
+import com.neki.android.core.designsystem.button.NekiButton
+import com.neki.android.core.designsystem.button.NekiTextButton
+import com.neki.android.core.designsystem.dialog.SingleButtonAlertDialog
+import com.neki.android.core.designsystem.topbar.BackTitleTopBar
+import com.neki.android.core.designsystem.ui.theme.NekiTheme
+import com.neki.android.core.ui.component.LoadingIndicator
+import com.neki.android.core.ui.compose.collectWithLifecycle
+import com.neki.android.feature.archive.impl.R
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import com.neki.android.core.designsystem.R as DesignR
+
+private val shareExpiryFormat = DateTimeFormatter.ofPattern("yy.MM.dd", Locale.ROOT)
+
+@Composable
+fun SharedPhotoRoute(
+    viewModel: SharedPhotoViewModel,
+    navigateBack: () -> Unit,
+    prepareHome: () -> Unit,
+    background: @Composable () -> Unit,
+) {
+    val state by viewModel.store.uiState.collectAsStateWithLifecycle()
+    val unavailable = state == SharedPhotoState.Unavailable
+    val onBack = { viewModel.store.onIntent(SharedPhotoIntent.Back) }
+
+    BackHandler(onBack = onBack)
+    LaunchedEffect(unavailable) {
+        if (unavailable) prepareHome()
+    }
+    viewModel.store.sideEffects.collectWithLifecycle { navigateBack() }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (unavailable) background()
+        when (val current = state) {
+            SharedPhotoState.Unavailable -> SharedPhotoUnavailableDialog(onConfirm = onBack)
+            is SharedPhotoState.Loaded -> SharedPhotoScreen(
+                state = current,
+                onBack = onBack,
+                onRetry = { viewModel.store.onIntent(SharedPhotoIntent.Retry) },
+            )
+
+            SharedPhotoState.Loading, SharedPhotoState.LoadFailed -> SharedPhotoStatusScreen(
+                isLoading = current == SharedPhotoState.Loading,
+                onBack = onBack,
+                onRetry = { viewModel.store.onIntent(SharedPhotoIntent.Retry) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SharedPhotoScreen(
+    state: SharedPhotoState.Loaded,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val sizeResolver = rememberConstraintsSizeResolver()
+    val context = LocalContext.current
+    val request = remember(context, state.photo, sizeResolver) {
+        ImageRequest.Builder(context).data(state.photo.image).size(sizeResolver).build()
+    }
+    val painter = rememberAsyncImagePainter(request)
+    val imageState by painter.state.collectAsStateWithLifecycle()
+
+    if (imageState is AsyncImagePainter.State.Error) {
+        SharedPhotoStatusScreen(isLoading = false, onBack = onBack, onRetry = onRetry)
+        return
+    }
+
+    SharedPhotoLayout(
+        expiresAt = state.photo.expiresAt,
+        onBack = onBack,
+    ) { modifier ->
+        BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+            val intrinsicSize = painter.intrinsicSize
+            val isLoaded = imageState is AsyncImagePainter.State.Success
+            val ratio = if (isLoaded && intrinsicSize.isSpecified && !intrinsicSize.isEmpty()) {
+                intrinsicSize.width / intrinsicSize.height
+            } else {
+                2f / 3f
+            }
+            val width = minOf(maxWidth, maxHeight * ratio)
+            val imageSize = Modifier.size(width = width, height = width / ratio)
+
+            if (isLoaded) {
+                Image(
+                    painter = painter,
+                    contentDescription = null,
+                    modifier = imageSize.rotate(-6f),
+                    contentScale = ContentScale.Fit,
+                    alpha = 0.25f,
+                    colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
+                )
+            } else {
+                LoadingIndicator()
+            }
+            Image(
+                painter = painter,
+                contentDescription = stringResource(R.string.shared_photo_title),
+                modifier = imageSize.then(sizeResolver).then(if (isLoaded) Modifier.shadow(3.dp) else Modifier),
+                contentScale = ContentScale.Fit,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SharedPhotoLayout(
+    expiresAt: OffsetDateTime?,
+    onBack: () -> Unit,
+    image: @Composable (Modifier) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NekiTheme.colorScheme.white)
+            .safeDrawingPadding(),
+    ) {
+        BackTitleTopBar(title = stringResource(R.string.shared_photo_title), onBack = onBack)
+
+        BoxWithConstraints(
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 36.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val imageHeight = minOf(390.dp, (maxHeight - 36.dp).coerceAtLeast(1.dp))
+            val imageWidth = minOf(260.dp, maxWidth)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                image(Modifier.size(width = imageWidth, height = imageHeight))
+                if (expiresAt != null) {
+                    Text(
+                        text = stringResource(R.string.shared_photo_expires, expiresAt.format(shareExpiryFormat)),
+                        style = NekiTheme.typography.body14Regular,
+                        color = NekiTheme.colorScheme.gray500,
+                    )
+                }
+            }
+        }
+
+        // TODO(#347): 서버 API가 제공되면 공유 사진을 내 네키 보관함에 저장하도록 연결한다.
+        NekiButton(
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp).heightIn(min = 56.dp),
+            shape = RoundedCornerShape(12.dp),
+            onClick = {},
+            enabled = false,
+            containerColor = NekiTheme.colorScheme.gray50,
+            contentColor = NekiTheme.colorScheme.gray900,
+            disabledContainerColor = NekiTheme.colorScheme.gray50,
+            disabledContentColor = NekiTheme.colorScheme.gray300,
+            contentPadding = PaddingValues(vertical = 14.dp, horizontal = 16.dp),
+        ) {
+            Icon(
+                painter = painterResource(DesignR.drawable.icon_download),
+                contentDescription = null,
+                modifier = Modifier.size(24.dp).padding(end = 4.dp),
+            )
+            Text(text = stringResource(R.string.shared_photo_save), style = NekiTheme.typography.body16SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun SharedPhotoStatusScreen(
+    isLoading: Boolean,
+    onBack: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize().background(NekiTheme.colorScheme.white).safeDrawingPadding()) {
+        BackTitleTopBar(title = stringResource(R.string.shared_photo_title), onBack = onBack)
+        Box(modifier = Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+            if (isLoading) {
+                LoadingIndicator()
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.shared_photo_load_failed),
+                        color = NekiTheme.colorScheme.gray800,
+                        style = NekiTheme.typography.body16SemiBold,
+                    )
+                    NekiTextButton(onClick = onRetry) {
+                        Text(text = stringResource(R.string.shared_photo_retry), color = NekiTheme.colorScheme.primary500)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SharedPhotoUnavailableDialog(onConfirm: () -> Unit) {
+    SingleButtonAlertDialog(
+        title = stringResource(R.string.shared_photo_unavailable_title),
+        content = stringResource(R.string.shared_photo_unavailable_message),
+        buttonText = stringResource(R.string.shared_photo_confirm),
+        onDismissRequest = onConfirm,
+        onClick = onConfirm,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+        ),
+    )
+}
+
+@DevicePreview
+@Composable
+private fun SharedPhotoScreenPreview() {
+    NekiTheme {
+        SharedPhotoLayout(
+            expiresAt = OffsetDateTime.parse("2026-10-23T23:59:59+09:00"),
+            onBack = {},
+        ) { modifier ->
+            Box(modifier = modifier.background(NekiTheme.colorScheme.gray50))
+        }
+    }
+}
+
+@DevicePreview
+@Composable
+private fun SharedPhotoUnavailablePreview() {
+    NekiTheme { SharedPhotoUnavailableDialog(onConfirm = {}) }
+}

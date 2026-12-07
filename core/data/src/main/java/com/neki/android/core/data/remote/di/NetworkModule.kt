@@ -3,11 +3,13 @@ package com.neki.android.core.data.remote.di
 import com.neki.android.core.common.const.Const.TAG_REST_API
 import com.neki.android.core.data.analytics.clientLogJson
 import com.neki.android.core.data.BuildConfig
+import com.neki.android.core.data.remote.api.PhotoService
 import com.neki.android.core.data.remote.api.QrDumpService
 import com.neki.android.core.data.remote.model.request.RefreshTokenRequest
 import com.neki.android.core.data.remote.model.response.AuthResponse
 import com.neki.android.core.data.remote.model.response.BasicResponse
 import com.neki.android.core.data.remote.qualifier.ClientLogHttpClient
+import com.neki.android.core.data.remote.qualifier.SharedPhotoHttpClient
 import com.neki.android.core.data.remote.qualifier.UploadHttpClient
 import com.neki.android.core.data.remote.qualifier.WebhookHttpClient
 import com.neki.android.core.dataapi.auth.AuthEventManager
@@ -130,7 +132,10 @@ internal object NetworkModule {
             }
 
             install(Logging) {
-                filter { it.url.encodedPath != QrDumpService.UPLOAD_TICKET_PATH }
+                filter {
+                    val path = it.url.encodedPath
+                    path != QrDumpService.UPLOAD_TICKET_PATH && path != PhotoService.SHARE_LINK_PATH
+                }
                 logger = object : Logger {
                     override fun log(message: String) {
                         Timber.tag(TAG_REST_API).d(message)
@@ -147,6 +152,19 @@ internal object NetworkModule {
 
             expectSuccess = true
         }
+    }
+
+    // Share tokens grant access to a photo, so this client sends no account credentials and logs no URLs or bodies.
+    @SharedPhotoHttpClient
+    @Provides
+    @Singleton
+    fun provideSharedPhotoHttpClient(): HttpClient = HttpClient(Android) {
+        install(DefaultRequest) { url(BASE_URL) }
+        install(HttpTimeout) {
+            connectTimeoutMillis = TIME_OUT
+            requestTimeoutMillis = UPLOAD_TIME_OUT
+        }
+        expectSuccess = true
     }
 
     // Log requests must never inherit another account's cached Bearer credentials or retry anonymous batches with auth.
