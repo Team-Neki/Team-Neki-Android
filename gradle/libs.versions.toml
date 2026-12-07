@@ -109,6 +109,7 @@ detekt-formatting = { group = "dev.detekt", name = "detekt-rules-ktlint-wrapper"
 
 mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning", version.ref = "barcodeScanning" }
 
+kakao-share = { module = "com.kakao.sdk:v2-share", version.ref = "kakao" }
 kakao-user = { module = "com.kakao.sdk:v2-user", version.ref = "kakao" }
 
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }

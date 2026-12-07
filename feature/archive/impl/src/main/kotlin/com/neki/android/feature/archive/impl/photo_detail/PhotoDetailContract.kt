@@ -1,6 +1,7 @@
 package com.neki.android.feature.archive.impl.photo_detail
 
 import com.neki.android.core.model.Photo
+import com.neki.android.core.model.PhotoShareLink
 
 enum class MemoMode {
     Closed,
@@ -36,6 +37,8 @@ sealed interface PhotoDetailIntent {
     data object PageScrollStarted : PhotoDetailIntent
 
     // ActionBar Intent
+    data object ClickKakaoShareIcon : PhotoDetailIntent
+    data object ClickInstagramStoryIcon : PhotoDetailIntent
     data object ClickDownloadIcon : PhotoDetailIntent
     data object ClickFavoriteIcon : PhotoDetailIntent
     data class FavoriteCommitted(val photoId: Long, val newFavorite: Boolean) : PhotoDetailIntent
@@ -62,6 +65,12 @@ sealed interface PhotoDetailSideEffect {
     data object NotifyPhotoUpdated : PhotoDetailSideEffect
     data class ShowToastMessage(val message: String) : PhotoDetailSideEffect
     data class DownloadImage(val imageUrl: String) : PhotoDetailSideEffect
+    data class LaunchInstagramStory(val imageUrl: String) : PhotoDetailSideEffect
+    data class LaunchKakaoTalkShare(
+        val link: PhotoShareLink,
+        val width: Int?,
+        val height: Int?,
+    ) : PhotoDetailSideEffect
     data class AnimateToPage(val index: Int) : PhotoDetailSideEffect
     data class NavigateToSelectAlbum(val photoId: Long) : PhotoDetailSideEffect
     data class ShowActionToast(val albumId: Long, val albumTitle: String) : PhotoDetailSideEffect
