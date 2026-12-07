@@ -2,6 +2,7 @@ package com.neki.android.core.data.remote.api
 
 import com.neki.android.core.data.remote.model.request.DeletePhotoRequest
 import com.neki.android.core.data.remote.model.request.RegisterPhotoRequest
+import com.neki.android.core.data.remote.model.request.SaveSharedPhotoRequest
 import com.neki.android.core.data.remote.model.request.ShareLinkRequest
 import com.neki.android.core.data.remote.model.request.UpdateFavoriteRequest
 import com.neki.android.core.data.remote.model.request.UpdateMemoRequest
@@ -63,6 +64,10 @@ class PhotoService @Inject constructor(
         )
     }
 
+    suspend fun saveSharedPhoto(requestBody: SaveSharedPhotoRequest) {
+        client.post(SAVE_SHARED_PHOTO_PATH) { setBody(requestBody) }
+    }
+
     private fun HttpResponse.shareExpiresAt(): OffsetDateTime? {
         val value = headers["X-Share-Expires-At"] ?: return null
         return try {
@@ -110,6 +115,7 @@ class PhotoService @Inject constructor(
     }
 
     companion object {
+        internal const val SAVE_SHARED_PHOTO_PATH = "/api/photos/shared"
         internal const val SHARE_LINK_PATH = "/api/media/shares"
     }
 }
