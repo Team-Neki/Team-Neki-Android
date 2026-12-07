@@ -7,7 +7,9 @@ import com.neki.android.core.dataapi.repository.PhotoRepository
 import com.neki.android.core.ui.mviIntentStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -18,14 +20,23 @@ class SharedPhotoViewModel @Inject constructor(
     private var token: String? = null
     private var loadJob: Job? = null
 
+    private val archiveUpdateEvents = Channel<Unit>(Channel.CONFLATED)
+    val archiveUpdates = archiveUpdateEvents.receiveAsFlow()
+
     internal val store = mviIntentStore<SharedPhotoState, SharedPhotoIntent, SharedPhotoEffect>(
         initialState = SharedPhotoState.Unavailable,
-        onIntent = { intent, _, reduce, postSideEffect ->
+        onIntent = { intent, state, reduce, postSideEffect ->
             when (intent) {
                 is SharedPhotoIntent.OpenLink -> {
                     if (intent.refresh || token != intent.token) {
                         token = intent.token
                         loadPhoto(intent.token, reduce)
+                    }
+                }
+                is SharedPhotoIntent.Save -> {
+                    if (state is SharedPhotoState.Loaded && !state.isSaving && !state.isSaved) {
+                        if (intent.isLoggedIn) savePhoto(state, reduce, postSideEffect)
+                        else postSideEffect(SharedPhotoEffect.NavigateToLogin)
                     }
                 }
                 SharedPhotoIntent.Retry -> loadPhoto(token, reduce)
@@ -56,6 +67,29 @@ class SharedPhotoViewModel @Inject constructor(
                 },
             )
             reduce { nextState }
+        }
+    }
+
+    private fun savePhoto(
+        state: SharedPhotoState.Loaded,
+        reduce: (SharedPhotoState.() -> SharedPhotoState) -> Unit,
+        postSideEffect: (SharedPhotoEffect) -> Unit,
+    ) {
+        val currentToken = token ?: return
+        val saving = state.copy(isSaving = true)
+        reduce { saving }
+
+        viewModelScope.launch {
+            val result = photoRepository.saveSharedPhoto(currentToken)
+            if (result.isSuccess) archiveUpdateEvents.trySend(Unit)
+            if (store.uiState.value !== saving) return@launch
+
+            if (result.exceptionOrNull() is SharedPhotoUnavailableException) {
+                reduce { SharedPhotoState.Unavailable }
+            } else {
+                reduce { state.copy(isSaved = result.isSuccess) }
+                postSideEffect(SharedPhotoEffect.NotifySaveResult(state.photo, result.isSuccess))
+            }
         }
     }
 }

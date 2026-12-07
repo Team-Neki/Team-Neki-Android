@@ -2,6 +2,10 @@
 <resources>
     <string name="shared_photo_title">공유받은 사진</string>
     <string name="shared_photo_save">사진 저장하기</string>
+    <string name="shared_photo_saving">저장하는 중</string>
+    <string name="shared_photo_save_complete">저장 완료</string>
+    <string name="shared_photo_saved">사진을 보관함에 저장했어요.</string>
+    <string name="shared_photo_save_failed">사진을 저장하지 못했어요. 다시 시도해 주세요.</string>
     <string name="shared_photo_expires">%1$s까지 볼 수 있어요.</string>
     <string name="shared_photo_unavailable_title">열 수 없는 링크예요</string>
     <string name="shared_photo_unavailable_message">만료됐거나 삭제된 링크예요.</string>
