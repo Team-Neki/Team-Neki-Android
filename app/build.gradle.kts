@@ -108,6 +108,8 @@ dependencies {
     implementation(projects.feature.pose.impl)
     implementation(projects.feature.archive.api)
     implementation(projects.feature.archive.impl)
+    implementation(projects.feature.event.api)
+    implementation(projects.feature.event.impl)
     implementation(projects.feature.map.api)
     implementation(projects.feature.map.impl)
     implementation(projects.feature.mypage.api)
