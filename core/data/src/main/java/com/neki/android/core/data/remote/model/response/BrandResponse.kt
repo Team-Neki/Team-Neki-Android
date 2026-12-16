@@ -9,13 +9,13 @@ data class BrandResponse(
     @SerialName("id") val id: Long,
     @SerialName("name") val name: String,
     @SerialName("code") val code: String,
-    @SerialName("imageUrl") val imageUrl: String,
+    @SerialName("imageUrl") val imageUrl: String? = null,
 ) {
     internal fun toModel(): Brand = Brand(
         id = id,
         name = name,
         code = code,
-        imageUrl = imageUrl,
+        imageUrl = imageUrl.orEmpty(),
     )
 }
 
