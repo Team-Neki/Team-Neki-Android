@@ -72,7 +72,7 @@ internal fun AddPhotoMenu(
             val shape = RoundedCornerShape(12.dp)
             Surface(
                 modifier = Modifier
-                    .width(154.dp)
+                    .width(158.dp)
                     .dropdownShadow(shape = shape),
                 shape = shape,
                 color = NekiTheme.colorScheme.white,
