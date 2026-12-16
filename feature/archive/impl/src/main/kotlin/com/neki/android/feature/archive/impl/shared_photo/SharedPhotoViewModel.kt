@@ -19,6 +19,7 @@ class SharedPhotoViewModel @Inject constructor(
 ) : ViewModel() {
     private var token: String? = null
     private var loadJob: Job? = null
+    private val savingTokens = mutableSetOf<String>()
 
     private val archiveUpdateEvents = Channel<Unit>(Channel.CONFLATED)
     val archiveUpdates = archiveUpdateEvents.receiveAsFlow()
@@ -28,7 +29,9 @@ class SharedPhotoViewModel @Inject constructor(
         onIntent = { intent, state, reduce, postSideEffect ->
             when (intent) {
                 is SharedPhotoIntent.OpenLink -> {
-                    if (intent.refresh || token != intent.token) {
+                    val sameLink = token == intent.token
+                    val isSaving = state is SharedPhotoState.Loaded && state.isSaving
+                    if (!sameLink || (intent.refresh && !isSaving)) {
                         token = intent.token
                         loadPhoto(intent.token, reduce)
                     }
@@ -60,7 +63,7 @@ class SharedPhotoViewModel @Inject constructor(
             val result = photoRepository.getSharedPhoto(token)
             ensureActive()
             val nextState = result.fold(
-                onSuccess = { SharedPhotoState.Loaded(it) },
+                onSuccess = { SharedPhotoState.Loaded(it, isSaving = token in savingTokens) },
                 onFailure = {
                     if (it is SharedPhotoUnavailableException) SharedPhotoState.Unavailable
                     else SharedPhotoState.LoadFailed
@@ -76,19 +79,25 @@ class SharedPhotoViewModel @Inject constructor(
         postSideEffect: (SharedPhotoEffect) -> Unit,
     ) {
         val currentToken = token ?: return
-        val saving = state.copy(isSaving = true)
-        reduce { saving }
+        if (!savingTokens.add(currentToken)) return
+        reduce { state.copy(isSaving = true) }
 
         viewModelScope.launch {
-            val result = photoRepository.saveSharedPhoto(currentToken)
+            val result = try {
+                photoRepository.saveSharedPhoto(currentToken)
+            } finally {
+                savingTokens.remove(currentToken)
+            }
             if (result.isSuccess) archiveUpdateEvents.trySend(Unit)
-            if (store.uiState.value !== saving) return@launch
+
+            val current = store.uiState.value as? SharedPhotoState.Loaded
+            if (token != currentToken || current == null) return@launch
 
             if (result.exceptionOrNull() is SharedPhotoUnavailableException) {
                 reduce { SharedPhotoState.Unavailable }
             } else {
-                reduce { state.copy(isSaved = result.isSuccess) }
-                postSideEffect(SharedPhotoEffect.NotifySaveResult(state.photo, result.isSuccess))
+                reduce { current.copy(isSaving = false, isSaved = result.isSuccess) }
+                postSideEffect(SharedPhotoEffect.NotifySaveResult(current.photo, result.isSuccess))
             }
         }
     }

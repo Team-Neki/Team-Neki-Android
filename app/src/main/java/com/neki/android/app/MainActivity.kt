@@ -16,8 +16,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.entryProvider
 import com.neki.android.app.main.MainRoute
@@ -75,6 +75,10 @@ private const val SHARED_PHOTO_LOGIN_STATE = "shared_photo_login"
 private val sharedPhotoToken = Regex("[A-Za-z0-9_-]{43}")
 private class SharedPhotoRequest(val token: String?)
 
+internal class MainResultViewModel : ViewModel() {
+    val resultBus = ResultEventBus()
+}
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
@@ -103,6 +107,7 @@ class MainActivity : ComponentActivity() {
     private var sharedPhotoRequest by mutableStateOf<SharedPhotoRequest?>(null)
     private var isSigningInForSharedPhoto by mutableStateOf(false)
     private val mainViewModel: MainViewModel by viewModels()
+    private val mainResultViewModel: MainResultViewModel by viewModels()
     private val sharedPhotoViewModel: SharedPhotoViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -128,7 +133,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             NekiTheme {
-                val resultBus = remember { ResultEventBus() }
+                val resultBus = mainResultViewModel.resultBus
                 CompositionLocalProvider(LocalResultEventBus provides resultBus) {
                     val isLoggedIn = rootNavigationState.currentRootKey == RootNavKey.Main
                     val isCheckingAuth = !isLoggedIn && authNavigator.state.currentKey == AuthNavKey.Splash
