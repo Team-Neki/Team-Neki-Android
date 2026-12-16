@@ -2,6 +2,7 @@ package com.neki.android.app.main.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,6 +62,8 @@ internal fun AddPhotoMenu(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
+                .focusProperties { onExit = { cancelFocusChange() } }
+                .focusGroup()
                 .navigationBarsPadding()
                 .padding(end = 20.dp, bottom = BottomNavigationBarHeight + 16.dp),
             horizontalAlignment = Alignment.End,
