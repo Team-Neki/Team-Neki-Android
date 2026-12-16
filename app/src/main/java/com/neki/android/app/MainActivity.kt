@@ -256,8 +256,8 @@ class MainActivity : ComponentActivity() {
 
         val store = mainViewModel.store
         val state = store.uiState.value
-        if (state.isShowAddPhotoBottomSheet) {
-            store.onIntent(MainIntent.DismissAddPhotoBottomSheet)
+        if (state.isShowAddPhotoMenu) {
+            store.onIntent(MainIntent.DismissAddPhotoMenu)
         }
         if (state.isShowSelectWithAlbumDialog) {
             store.onIntent(MainIntent.DismissSelectWithAlbumDialog)
