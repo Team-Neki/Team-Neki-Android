@@ -3,7 +3,10 @@
 
     <string name="top_level_nav_pose">포즈</string>
     <string name="top_level_nav_archive">아카이빙</string>
+    <string name="top_level_nav_event">이벤트</string>
     <string name="top_level_nav_map">네컷지도</string>
     <string name="top_level_nav_mypage">마이</string>
-    <string name="nav_fab_add_photo">사진 추가</string>
+    <string name="add_photo_menu_qr">QR 인식</string>
+    <string name="add_photo_menu_gallery">갤러리에서 추가</string>
+    <string name="add_photo_menu_close">사진 추가 메뉴 닫기</string>
 </resources>

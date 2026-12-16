@@ -79,7 +79,7 @@ class ArchiveMainViewModel @Inject constructor(
                 )
             }
             ArchiveMainIntent.ClickScreen -> reduce { copy(isFirstEntered = false) }
-            ArchiveMainIntent.ClickGoToTopButton -> postSideEffect(ArchiveMainSideEffect.ScrollToTop)
+            ArchiveMainIntent.ClickAddPhoto -> postSideEffect(ArchiveMainSideEffect.OpenAddPhotoMenu)
 
             // TopBar Intent
             ArchiveMainIntent.DismissToolTipPopup -> {

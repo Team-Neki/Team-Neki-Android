@@ -24,7 +24,7 @@ sealed interface ArchiveMainIntent {
     data object EnterArchiveMainScreen : ArchiveMainIntent
     data object RefreshArchiveMain : ArchiveMainIntent
     data object ClickScreen : ArchiveMainIntent
-    data object ClickGoToTopButton : ArchiveMainIntent
+    data object ClickAddPhoto : ArchiveMainIntent
 
     // TopBar Intent
     data object DismissToolTipPopup : ArchiveMainIntent
@@ -78,6 +78,6 @@ sealed interface ArchiveMainSideEffect {
     data object NavigateToAllPhoto : ArchiveMainSideEffect
     data class NavigateToPhotoDetail(val photos: List<Photo>, val index: Int) : ArchiveMainSideEffect
 
-    data object ScrollToTop : ArchiveMainSideEffect
+    data object OpenAddPhotoMenu : ArchiveMainSideEffect
     data class ShowToastMessage(val message: String) : ArchiveMainSideEffect
 }
