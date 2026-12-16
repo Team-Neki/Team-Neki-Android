@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import com.neki.android.core.ui.compose.collectWithLifecycle
 import com.neki.android.core.ui.toast.NekiToast
 import com.neki.android.feature.archive.api.AddPhotoRequested
 import com.neki.android.feature.archive.api.ArchiveNavKey
+import com.neki.android.feature.archive.api.LocalArchiveAddPhotoMenuVisible
 import com.neki.android.feature.archive.api.PhotoUploadedResult
 import com.neki.android.feature.event.api.EventNavKey
 import com.neki.android.feature.map.api.MapNavKey
@@ -184,26 +186,28 @@ fun MainScreen(
                 }
             },
         ) { innerPadding ->
-            NavDisplay(
-                modifier = Modifier.padding(
-                    when (currentKey) {
-                        ArchiveNavKey.Archive,
-                        PoseNavKey.PoseMain,
-                        EventNavKey.EventMain,
-                        MyPageNavKey.MyPage,
-                        -> innerPadding
-                        is PoseNavKey.RandomPose -> PaddingValues(bottom = innerPadding.calculateBottomPadding())
-                        MapNavKey.Map, is MapNavKey.Search -> PaddingValues.Zero
-                        PhotoUploadNavKey.QRScan -> PaddingValues.Zero
-                        else -> PaddingValues(top = innerPadding.calculateTopPadding())
-                    },
-                ),
-                entries = entries,
-                sceneStrategy = sceneStrategy,
-                onBack = onBack,
-                transitionSpec = { ContentTransform(EnterTransition.None, ExitTransition.None) },
-                popTransitionSpec = { ContentTransform(EnterTransition.None, ExitTransition.None) },
-            )
+            CompositionLocalProvider(LocalArchiveAddPhotoMenuVisible provides showAddPhotoMenu) {
+                NavDisplay(
+                    modifier = Modifier.padding(
+                        when (currentKey) {
+                            ArchiveNavKey.Archive,
+                            PoseNavKey.PoseMain,
+                            EventNavKey.EventMain,
+                            MyPageNavKey.MyPage,
+                            -> innerPadding
+                            is PoseNavKey.RandomPose -> PaddingValues(bottom = innerPadding.calculateBottomPadding())
+                            MapNavKey.Map, is MapNavKey.Search -> PaddingValues.Zero
+                            PhotoUploadNavKey.QRScan -> PaddingValues.Zero
+                            else -> PaddingValues(top = innerPadding.calculateTopPadding())
+                        },
+                    ),
+                    entries = entries,
+                    sceneStrategy = sceneStrategy,
+                    onBack = onBack,
+                    transitionSpec = { ContentTransform(EnterTransition.None, ExitTransition.None) },
+                    popTransitionSpec = { ContentTransform(EnterTransition.None, ExitTransition.None) },
+                )
+            }
         }
 
         if (showAddPhotoMenu) {

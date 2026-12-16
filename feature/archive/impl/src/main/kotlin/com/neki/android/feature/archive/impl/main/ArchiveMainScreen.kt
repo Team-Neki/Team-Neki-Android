@@ -45,6 +45,7 @@ import com.neki.android.core.ui.compose.launchAppSettings
 import com.neki.android.core.ui.compose.rememberAppSettingsLauncher
 import com.neki.android.feature.archive.api.AddPhotoRequested
 import com.neki.android.feature.archive.api.ArchiveNavKey
+import com.neki.android.feature.archive.api.LocalArchiveAddPhotoMenuVisible
 import com.neki.android.core.ui.compose.collectWithLifecycle
 import com.neki.android.core.ui.toast.NekiToast
 import com.neki.android.feature.archive.impl.component.AddAlbumBottomSheet
@@ -202,13 +203,15 @@ internal fun ArchiveMainScreen(
             )
         }
 
-        ArchiveAddPhotoButton(
-            lazyState = lazyState,
-            onClick = { onIntent(ArchiveMainIntent.ClickAddPhoto) },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 16.dp),
-        )
+        if (!LocalArchiveAddPhotoMenuVisible.current) {
+            ArchiveAddPhotoButton(
+                lazyState = lazyState,
+                onClick = { onIntent(ArchiveMainIntent.ClickAddPhoto) },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp, bottom = 16.dp),
+            )
+        }
     }
 
     if (uiState.isLoading) {
