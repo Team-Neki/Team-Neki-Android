@@ -19,7 +19,7 @@ class AuthNavigationState @Inject constructor(
     val startKey: NavKey,
 ) {
     val stack: SnapshotStateList<NavKey> = mutableStateListOf(startKey)
-    val currentKey: NavKey by derivedStateOf { stack.last() }
+    val currentKey: NavKey by derivedStateOf { stack.lastOrNull() ?: startKey }
 }
 
 @Composable

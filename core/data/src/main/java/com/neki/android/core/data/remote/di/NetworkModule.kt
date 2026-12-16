@@ -134,7 +134,9 @@ internal object NetworkModule {
             install(Logging) {
                 filter {
                     val path = it.url.encodedPath
-                    path != QrDumpService.UPLOAD_TICKET_PATH && path != PhotoService.SHARE_LINK_PATH
+                    path != QrDumpService.UPLOAD_TICKET_PATH &&
+                        path != PhotoService.SHARE_LINK_PATH &&
+                        path != PhotoService.SAVE_SHARED_PHOTO_PATH
                 }
                 logger = object : Logger {
                     override fun log(message: String) {

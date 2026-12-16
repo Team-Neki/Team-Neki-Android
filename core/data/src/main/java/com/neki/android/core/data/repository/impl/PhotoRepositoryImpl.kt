@@ -9,6 +9,7 @@ import com.neki.android.core.data.paging.PhotoPagingSource
 import com.neki.android.core.data.remote.api.PhotoService
 import com.neki.android.core.data.remote.model.request.DeletePhotoRequest
 import com.neki.android.core.data.remote.model.request.RegisterPhotoRequest
+import com.neki.android.core.data.remote.model.request.SaveSharedPhotoRequest
 import com.neki.android.core.data.remote.model.request.ShareLinkRequest
 import com.neki.android.core.data.util.runSuspendCatching
 import com.neki.android.core.dataapi.repository.PhotoRepository
@@ -77,9 +78,17 @@ class PhotoRepositoryImpl @Inject constructor(
         photoService.issueShareLink(ShareLinkRequest(storageKey = storageKey)).data.toModel()
     }
 
-    override suspend fun getSharedPhoto(token: String): Result<SharedPhoto> = runSuspendCatching {
+    override suspend fun getSharedPhoto(token: String): Result<SharedPhoto> = sharedPhotoRequest {
+        photoService.getSharedPhoto(token)
+    }
+
+    override suspend fun saveSharedPhoto(token: String, folderId: Long?): Result<Unit> = sharedPhotoRequest {
+        photoService.saveSharedPhoto(SaveSharedPhotoRequest(token = token, folderId = folderId))
+    }
+
+    private suspend fun <T> sharedPhotoRequest(request: suspend () -> T): Result<T> = runSuspendCatching {
         try {
-            photoService.getSharedPhoto(token)
+            request()
         } catch (error: ClientRequestException) {
             val status = error.response.status
             if (status == HttpStatusCode.NotFound || status == HttpStatusCode.Gone) {

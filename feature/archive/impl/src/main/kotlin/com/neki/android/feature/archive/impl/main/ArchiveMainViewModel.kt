@@ -47,6 +47,7 @@ class ArchiveMainViewModel @Inject constructor(
             onIntent = ::onIntent,
         )
     private var fetchJob: Job? = null
+    private var latestPhotoRequest = 0L
     private var lastNotificationGuideCheckEpochDay = -1L
     private var isMarketingAgreedAtGuide = false
     private var checkedVersionCodeBeforeGuide = -1L
@@ -280,7 +281,11 @@ class ArchiveMainViewModel @Inject constructor(
     }
 
     private suspend fun fetchPhotos(reduce: (ArchiveMainState.() -> ArchiveMainState) -> Unit, size: Int = DEFAULT_PHOTOS_SIZE) {
-        photoRepository.getPhotos(size = size)
+        val request = ++latestPhotoRequest
+        val result = photoRepository.getPhotos(size = size)
+        if (request != latestPhotoRequest) return
+
+        result
             .onSuccess { data ->
                 reduce { copy(recentPhotos = data.toImmutableList()) }
             }
