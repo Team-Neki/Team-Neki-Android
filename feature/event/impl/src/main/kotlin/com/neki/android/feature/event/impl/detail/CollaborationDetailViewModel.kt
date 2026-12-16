@@ -7,10 +7,11 @@ import androidx.paging.cachedIn
 import com.neki.android.core.ui.MviIntentStore
 import com.neki.android.core.ui.mviIntentStore
 import com.neki.android.feature.event.api.EventNavKey
-import com.neki.android.feature.event.impl.data.CollaborationQuery
-import com.neki.android.feature.event.impl.data.CollaborationRepository
-import com.neki.android.feature.event.impl.data.CollaborationStatus
+import com.neki.android.core.model.CollaborationQuery
+import com.neki.android.core.dataapi.repository.CollaborationRepository
+import com.neki.android.core.model.CollaborationStatus
 import com.neki.android.feature.event.impl.data.relatedStatus
+import com.neki.android.feature.event.impl.data.CollaborationNotificationSelections
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -27,6 +28,7 @@ import kotlinx.coroutines.launch
 internal class CollaborationDetailViewModel @AssistedInject constructor(
     @Assisted private val key: EventNavKey.EventDetail,
     private val repository: CollaborationRepository,
+    private val notificationSelections: CollaborationNotificationSelections,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -38,7 +40,7 @@ internal class CollaborationDetailViewModel @AssistedInject constructor(
 
     val store: MviIntentStore<CollaborationDetailState, CollaborationDetailIntent, CollaborationDetailEffect> =
         mviIntentStore(
-            initialState = CollaborationDetailState(isNotificationEnabled = repository.isNotificationEnabled(key.id)),
+            initialState = CollaborationDetailState(isNotificationEnabled = notificationSelections.isEnabled(key.id)),
             onIntent = ::onIntent,
         )
 
@@ -77,7 +79,7 @@ internal class CollaborationDetailViewModel @AssistedInject constructor(
                 }
             }
             is CollaborationDetailIntent.NotificationPermissionResult -> if (intent.isGranted) {
-                repository.enableNotification(key.id)
+                notificationSelections.enable(key.id)
                 reduce { copy(isNotificationEnabled = true) }
             }
             is CollaborationDetailIntent.OpenRelated -> postSideEffect(CollaborationDetailEffect.OpenRelated(intent.id))
@@ -86,11 +88,11 @@ internal class CollaborationDetailViewModel @AssistedInject constructor(
 
     private fun load(reduce: (CollaborationDetailState.() -> CollaborationDetailState) -> Unit) {
         if (loadJob?.isActive == true) return
-        reduce { copy(isLoading = true, hasError = false) }
+        reduce { copy(isLoading = true, loadError = null) }
         loadJob = viewModelScope.launch {
             repository.detail(key.id)
                 .onSuccess { detail -> reduce { copy(detail = detail, isLoading = false) } }
-                .onFailure { reduce { copy(isLoading = false, hasError = true) } }
+                .onFailure { error -> reduce { copy(isLoading = false, loadError = error) } }
         }
     }
 }

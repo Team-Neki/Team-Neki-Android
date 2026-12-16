@@ -1,12 +1,12 @@
 package com.neki.android.feature.event.impl.detail
 
-import com.neki.android.feature.event.impl.data.CollaborationBrand
-import com.neki.android.feature.event.impl.data.CollaborationDetail
+import com.neki.android.core.model.CollaborationBrand
+import com.neki.android.core.model.CollaborationDetail
 
 internal data class CollaborationDetailState(
     val detail: CollaborationDetail? = null,
     val isLoading: Boolean = true,
-    val hasError: Boolean = false,
+    val loadError: Throwable? = null,
     val isExpanded: Boolean = false,
     val isNotificationEnabled: Boolean = false,
 )

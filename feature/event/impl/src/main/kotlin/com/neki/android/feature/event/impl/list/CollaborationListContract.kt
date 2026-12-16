@@ -1,14 +1,14 @@
 package com.neki.android.feature.event.impl.list
 
-import com.neki.android.feature.event.impl.data.CollaborationBrand
-import com.neki.android.feature.event.impl.data.CollaborationStatus
-import com.neki.android.feature.event.impl.data.allCollaborationStatuses
+import com.neki.android.core.model.CollaborationBrand
+import com.neki.android.core.model.CollaborationStatus
+import com.neki.android.core.model.allCollaborationStatuses
 
 internal data class CollaborationListState(
     val brands: List<CollaborationBrand> = emptyList(),
     val brandIds: Set<Long> = emptySet(),
     val statuses: Set<CollaborationStatus> = allCollaborationStatuses,
-    val brandLoadFailed: Boolean = false,
+    val brandLoadError: Throwable? = null,
 )
 
 internal sealed interface CollaborationListIntent {

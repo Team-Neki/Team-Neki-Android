@@ -70,11 +70,14 @@ import com.neki.android.feature.event.impl.component.CollaborationIcon
 import com.neki.android.feature.event.impl.component.CollaborationLoading
 import com.neki.android.feature.event.impl.component.CollaborationPoster
 import com.neki.android.feature.event.impl.component.CollaborationRetry
+import com.neki.android.feature.event.impl.component.CollaborationRequestDialog
+import com.neki.android.feature.event.impl.component.requestError
 import com.neki.android.feature.event.impl.component.period
-import com.neki.android.feature.event.impl.data.CollaborationBrand
-import com.neki.android.feature.event.impl.data.CollaborationDetail
-import com.neki.android.feature.event.impl.data.CollaborationStatus
-import com.neki.android.feature.event.impl.data.CollaborationSummary
+import com.neki.android.core.model.CollaborationBrand
+import com.neki.android.core.model.CollaborationDetail
+import com.neki.android.core.model.CollaborationSourceType
+import com.neki.android.core.model.CollaborationStatus
+import com.neki.android.core.model.CollaborationSummary
 import com.neki.android.feature.event.impl.data.relatedStatus
 import com.neki.android.feature.event.impl.list.label
 import kotlinx.coroutines.flow.flowOf
@@ -111,7 +114,9 @@ internal fun CollaborationDetailRoute(
             CollaborationDetailEffect.RequestNotificationPermission -> requestNotification()
         }
     }
-    CollaborationDetailScreen(state, viewModel.related.collectAsLazyPagingItems(), onIntent)
+    val related = viewModel.related.collectAsLazyPagingItems()
+    CollaborationDetailScreen(state, related, onIntent)
+    CollaborationRequestDialog(state.loadError, related.loadState.requestError())
 }
 
 @Composable
@@ -153,7 +158,7 @@ internal fun CollaborationDetailScreen(
             BackTitleTopBar("콜라보", onBack = { onIntent(CollaborationDetailIntent.Back) })
             when {
                 state.isLoading -> CollaborationLoading()
-                state.hasError -> CollaborationRetry({ onIntent(CollaborationDetailIntent.Load) })
+                state.loadError != null -> CollaborationRetry({ onIntent(CollaborationDetailIntent.Load) })
                 else -> CollaborationEmpty("콜라보 소식을 찾을 수 없어요.")
             }
         } else {
@@ -329,7 +334,12 @@ private fun DetailDescription(
                     Text("원문 보기", style = NekiTheme.typography.body16SemiBold, color = colors.gray900)
                     CollaborationIcon(R.drawable.icon_collaboration_external, Modifier.size(20.dp))
                 }
-                detail.sourceName?.let { Text(it, style = NekiTheme.typography.body14Medium, color = colors.gray500) }
+                val sourceLabel = when (detail.sourceType) {
+                    CollaborationSourceType.WEB -> "${detail.summary.brand.name} 웹사이트"
+                    CollaborationSourceType.INSTAGRAM -> "${detail.summary.brand.name} 인스타그램"
+                    null -> null
+                }
+                sourceLabel?.let { Text(it, style = NekiTheme.typography.body14Medium, color = colors.gray500) }
             }
         }
     }
