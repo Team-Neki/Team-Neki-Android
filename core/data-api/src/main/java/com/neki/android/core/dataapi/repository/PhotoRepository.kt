@@ -33,6 +33,8 @@ interface PhotoRepository {
 
     suspend fun getSharedPhoto(token: String): Result<SharedPhoto>
 
+    suspend fun saveSharedPhoto(token: String, folderId: Long? = null): Result<Unit>
+
     suspend fun updateMemo(photoId: Long, memo: String): Result<Unit>
 
     suspend fun getPhotosPage(
