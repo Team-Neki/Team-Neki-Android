@@ -23,11 +23,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -137,36 +139,64 @@ private fun SharedPhotoScreen(
         onBack = onBack,
         onSave = onSave,
     ) { modifier ->
-        BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
-            val intrinsicSize = painter.intrinsicSize
-            val isLoaded = imageState is AsyncImagePainter.State.Success
-            val ratio = if (isLoaded && intrinsicSize.isSpecified && !intrinsicSize.isEmpty()) {
-                intrinsicSize.width / intrinsicSize.height
-            } else {
-                2f / 3f
-            }
-            val width = minOf(maxWidth, maxHeight * ratio)
-            val imageSize = Modifier.size(width = width, height = width / ratio)
+        SharedPhotoPrint(
+            painter = painter,
+            isLoaded = imageState is AsyncImagePainter.State.Success,
+            modifier = modifier,
+            imageModifier = sizeResolver,
+        )
+    }
+}
 
-            if (isLoaded) {
-                Image(
-                    painter = painter,
-                    contentDescription = null,
-                    modifier = imageSize.rotate(-6f),
-                    contentScale = ContentScale.Fit,
-                    alpha = 0.25f,
-                    colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
-                )
-            } else {
-                LoadingIndicator()
-            }
+@Composable
+private fun SharedPhotoPrint(
+    painter: Painter,
+    isLoaded: Boolean,
+    modifier: Modifier = Modifier,
+    imageModifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+        val edge = minOf(6.dp, maxWidth * 0.1f, maxHeight * 0.1f)
+        val bottom = minOf(54.dp, maxHeight * 0.15f)
+        val intrinsicSize = painter.intrinsicSize
+        val ratio = if (isLoaded && intrinsicSize.isSpecified && !intrinsicSize.isEmpty()) {
+            intrinsicSize.width / intrinsicSize.height
+        } else {
+            3f / 4f
+        }
+        val width = minOf(maxWidth - edge * 2, (maxHeight - edge - bottom) * ratio)
+        val imageSize = Modifier.size(width = width, height = width / ratio)
+        val framePadding = PaddingValues(start = edge, top = edge, end = edge, bottom = bottom)
+
+        if (isLoaded) {
             Image(
                 painter = painter,
-                contentDescription = stringResource(R.string.shared_photo_title),
-                modifier = imageSize.then(sizeResolver).then(if (isLoaded) Modifier.shadow(3.dp) else Modifier),
+                contentDescription = null,
+                modifier = Modifier
+                    .graphicsLayer {
+                        rotationZ = -6f
+                        alpha = 0.25f
+                    }
+                    .background(NekiTheme.colorScheme.gray100)
+                    .padding(framePadding)
+                    .then(imageSize),
                 contentScale = ContentScale.Fit,
+                colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }),
             )
+        } else {
+            LoadingIndicator()
         }
+        val printFrame = if (isLoaded) {
+            Modifier.shadow(6.dp).background(NekiTheme.colorScheme.white)
+        } else {
+            Modifier
+        }
+        Image(
+            painter = painter,
+            contentDescription = stringResource(R.string.shared_photo_title),
+            modifier = printFrame.padding(framePadding).then(imageSize).then(imageModifier),
+            contentScale = ContentScale.Fit,
+        )
     }
 }
 
@@ -291,7 +321,11 @@ private fun SharedPhotoScreenPreview() {
             onBack = {},
             onSave = {},
         ) { modifier ->
-            Box(modifier = modifier.background(NekiTheme.colorScheme.gray50))
+            SharedPhotoPrint(
+                painter = ColorPainter(NekiTheme.colorScheme.gray75),
+                isLoaded = true,
+                modifier = modifier,
+            )
         }
     }
 }
