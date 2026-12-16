@@ -11,12 +11,20 @@ data class MainState(
     val isShowSelectWithAlbumDialog: Boolean = false,
     val selectedUris: ImmutableList<Uri> = persistentListOf(),
     val scannedImageUrl: String? = null,
-)
+) {
+    @Deprecated("Use isShowAddPhotoMenu.", ReplaceWith("isShowAddPhotoMenu"))
+    val isShowAddPhotoBottomSheet: Boolean
+        get() = isShowAddPhotoMenu
+}
 
 sealed interface MainIntent {
     data object EnterMainScreen : MainIntent
     data object ShowAddPhotoMenu : MainIntent
     data object DismissAddPhotoMenu : MainIntent
+
+    @Deprecated("Use DismissAddPhotoMenu.", ReplaceWith("MainIntent.DismissAddPhotoMenu"))
+    data object DismissAddPhotoBottomSheet : MainIntent
+
     data object ClickQRScan : MainIntent
     data object ClickGalleryUpload : MainIntent
     data class SelectGalleryImage(val uris: List<Uri>) : MainIntent

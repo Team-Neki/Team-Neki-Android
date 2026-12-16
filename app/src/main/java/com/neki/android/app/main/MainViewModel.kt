@@ -49,7 +49,9 @@ class MainViewModel @Inject constructor(
         when (intent) {
             MainIntent.EnterMainScreen -> updateNotificationToken()
             MainIntent.ShowAddPhotoMenu -> reduce { copy(isShowAddPhotoMenu = true) }
-            MainIntent.DismissAddPhotoMenu -> reduce { copy(isShowAddPhotoMenu = false) }
+            MainIntent.DismissAddPhotoMenu,
+            MainIntent.DismissAddPhotoBottomSheet,
+            -> reduce { copy(isShowAddPhotoMenu = false) }
             MainIntent.ClickQRScan -> {
                 reduce { copy(isShowAddPhotoMenu = false) }
                 postSideEffect(MainSideEffect.NavigateToQRScan)
