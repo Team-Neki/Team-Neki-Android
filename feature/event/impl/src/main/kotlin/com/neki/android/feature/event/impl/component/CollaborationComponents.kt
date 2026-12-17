@@ -35,9 +35,9 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.neki.android.core.designsystem.ui.theme.NekiTheme
 import com.neki.android.feature.event.impl.R
-import com.neki.android.feature.event.impl.data.CollaborationBrand
-import com.neki.android.feature.event.impl.data.CollaborationStatus
-import com.neki.android.feature.event.impl.data.CollaborationSummary
+import com.neki.android.core.model.CollaborationBrand
+import com.neki.android.core.model.CollaborationStatus
+import com.neki.android.core.model.CollaborationSummary
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale

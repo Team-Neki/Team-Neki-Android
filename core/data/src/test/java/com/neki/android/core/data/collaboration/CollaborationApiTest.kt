@@ -1,0 +1,230 @@
+package com.neki.android.core.data.collaboration
+
+import androidx.paging.PagingSource
+import com.neki.android.core.common.exception.CollaborationRequestException
+import com.neki.android.core.data.paging.CollaborationPagingSource
+import com.neki.android.core.data.remote.api.CollaborationService
+import com.neki.android.core.data.remote.api.MapService
+import com.neki.android.core.data.remote.model.request.toRequest
+import com.neki.android.core.data.repository.impl.CollaborationRepositoryImpl
+import com.neki.android.core.model.CollaborationQuery
+import com.neki.android.core.model.CollaborationSourceType
+import com.neki.android.core.model.CollaborationStatus
+import com.neki.android.core.model.openCollaborationStatuses
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.plugins.DefaultRequest
+import io.ktor.client.plugins.ClientRequestException
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.header
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.encodedPath
+import io.ktor.http.headersOf
+import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+
+class CollaborationApiTest {
+    @Test
+    fun listSendsFixedPageSizeWithFiltersAndKeepsPaginationKeys() = runBlocking {
+        mockClient { request ->
+            assertEquals(HttpMethod.Post, request.method)
+            assertEquals("/api/v1/collaborations", request.url.encodedPath)
+            val body = request.jsonBody()
+            val page = body.getValue("page").jsonPrimitive.int
+            assertEquals(20, body.getValue("size").jsonPrimitive.int)
+            val filters = body.getValue("filterGroup").jsonObject
+            assertTrue(filters.getValue("brandFilter").toString().contains("\"brandId\":10"))
+            assertTrue(filters.getValue("statusFilter").toString().contains("\"type\":\"END\""))
+            assertTrue(filters.getValue("excludeCollaborationFilter").toString().contains("\"collaborationId\":40"))
+            respondJson(success("""{"collaborations":[${listItem(page + 1)}],"hasNext":${page == 0}}"""))
+        }.use { client ->
+            val pagingSource = CollaborationPagingSource(
+                service = CollaborationService(client),
+                filterGroup = CollaborationQuery(setOf(10), setOf(CollaborationStatus.ENDED), 40).toRequest(),
+                pageSize = 20,
+                loadBrandImages = { mapOf(10L to "fallback-logo") },
+            )
+            val first = pagingSource.load(PagingSource.LoadParams.Refresh(null, 60, false)) as PagingSource.LoadResult.Page
+            val next = pagingSource.load(PagingSource.LoadParams.Append(1, 60, false)) as PagingSource.LoadResult.Page
+            assertEquals(1, first.nextKey)
+            assertEquals(0, next.prevKey)
+            assertNull(next.nextKey)
+            assertEquals(listOf(1L, 2L), (first.data + next.data).map { it.id })
+            assertEquals("fallback-logo", first.data.single().brand.imageUrl)
+            assertEquals(CollaborationStatus.ENDED, first.data.single().status)
+        }
+    }
+
+    @Test
+    fun filterIgnoresZeroCountsAndMatchesBrandImagesInMapOrder() = runBlocking {
+        mockClient { request ->
+            when (request.url.encodedPath) {
+                "/api/photo-booths/brand" -> respondJson(success("""
+                    [
+                      {"id":11,"name":"브랜드 11","code":"B11","imageUrl":"logo11"},
+                      {"id":10,"name":"브랜드 10","code":"B10","imageUrl":null}
+                    ]
+                """.trimIndent()))
+                "/api/v1/collaborations/filter" -> {
+                    assertEquals(HttpMethod.Post, request.method)
+                    val filters = request.jsonBody().getValue("filterGroup").jsonObject
+                    assertFalse(filters.containsKey("brandFilter"))
+                    assertEquals(
+                        listOf("ONGOING", "UPCOMING"),
+                        filters.getValue("statusFilter").jsonObject.getValue("statuses").jsonArray.map {
+                            it.jsonObject.getValue("type").jsonPrimitive.content
+                        },
+                    )
+                    respondJson(success("""
+                        {
+                          "brandFilter":[
+                            {"id":10,"name":"브랜드 10","count":3},
+                            {"id":11,"name":"브랜드 11","count":1},
+                            {"id":12,"name":"빈 브랜드","count":0}
+                          ],
+                          "statusFilter":[{"type":"ONGOING","count":4},{"type":"UPCOMING","count":0},{"type":"END","count":0}]
+                        }
+                    """.trimIndent()))
+                }
+                else -> error("Unexpected path: ${request.url.encodedPath}")
+            }
+        }.use { client ->
+            val filters = repository(client).filters(openCollaborationStatuses).getOrThrow()
+            assertEquals(listOf(11L, 10L), filters.brands.map { it.id })
+            assertEquals(listOf("logo11", null), filters.brands.map { it.imageUrl })
+            assertEquals(4, filters.statusCounts[CollaborationStatus.ONGOING])
+            assertEquals(0, filters.statusCounts[CollaborationStatus.ENDED])
+        }
+    }
+
+    @Test
+    fun detailKeepsImageOrderParsesKoreanDateAndAllowsMissingFields() = runBlocking {
+        mockClient { request ->
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/api/v1/collaborations/42", request.url.encodedPath)
+            respondJson(success("""
+                {
+                  "collaborationId":42,
+                  "collaborationName":"겨울 프레임",
+                  "collaborationImages":[{"imageUrl":"cover"},{"imageUrl":"preview"}],
+                  "brandId":10,"brandName":"브랜드 10","brandImageUrl":"direct-logo",
+                  "status":"UPCOMING","isNew":false,
+                  "startDate":"2026-12-16T16:00:00Z","endDate":null,
+                  "description":null,"sourceUrl":null,"sourceType":"INSTAGRAM"
+                }
+            """.trimIndent()))
+        }.use { client ->
+            val detail = requireNotNull(repository(client).detail(42).getOrThrow())
+            assertEquals("cover", detail.summary.imageUrl)
+            assertEquals(listOf("cover", "preview"), detail.imageUrls)
+            assertEquals("direct-logo", detail.summary.brand.imageUrl)
+            assertEquals(LocalDate.of(2026, 12, 17), detail.summary.startDate)
+            assertEquals(CollaborationStatus.UPCOMING, detail.summary.status)
+            assertNull(detail.summary.endDate)
+            assertNull(detail.sourceUrl)
+            assertTrue(detail.description.isEmpty())
+            assertEquals(CollaborationSourceType.INSTAGRAM, detail.sourceType)
+        }
+    }
+
+    @Test
+    fun unfilteredListSendsEmptyFilterGroupAndSurfacesBadRequestMessage() = runBlocking {
+        mockClient { request ->
+            assertTrue(request.jsonBody().getValue("filterGroup").jsonObject.isEmpty())
+            respondJson(failure("D-01", "잘못된 페이지입니다."), HttpStatusCode.BadRequest)
+        }.use { client ->
+            val pagingSource = CollaborationPagingSource(CollaborationService(client), CollaborationQuery().toRequest(), 20) {
+                emptyMap()
+            }
+            val result = pagingSource.load(PagingSource.LoadParams.Refresh(null, 20, false)) as PagingSource.LoadResult.Error
+            assertTrue(result.throwable is CollaborationRequestException)
+            assertEquals("잘못된 페이지입니다.", result.throwable.message)
+        }
+    }
+
+    @Test
+    fun detailMapsOnlyNotFoundToEmptyAndLeavesAuthenticationFailureToExistingClient() = runBlocking {
+        mockClient { request ->
+            when (request.url.encodedPath.substringAfterLast('/')) {
+                "404" -> respondJson(failure("D-04", "없는 콜라보입니다."), HttpStatusCode.BadRequest)
+                "405" -> respondJson(failure("D-04", "없는 콜라보입니다."), HttpStatusCode.NotFound)
+                else -> respondJson(failure("D-998", "토큰이 올바르지 않습니다."), HttpStatusCode.Forbidden)
+            }
+        }.use { client ->
+            val repository = repository(client)
+            assertNull(repository.detail(404).getOrThrow())
+            assertNull(repository.detail(405).getOrThrow())
+            val failure = repository.detail(403).exceptionOrNull() as ClientRequestException
+            assertEquals(HttpStatusCode.Forbidden, failure.response.status)
+        }
+    }
+
+    @Test
+    fun carouselContinuesAcrossPagesOfNewOngoingItems() = runBlocking {
+        val requested = mutableListOf<Int>()
+        mockClient { request ->
+            val body = request.jsonBody()
+            val page = body.getValue("page").jsonPrimitive.int
+            requested += page
+            val statuses = body.getValue("filterGroup").jsonObject.getValue("statusFilter").jsonObject
+            assertEquals("""[{"type":"ONGOING"}]""", statuses.getValue("statuses").toString())
+            val rows = when (page) {
+                0 -> listItem(1, isNew = true, logo = "logo")
+                1 -> listItem(2, isNew = true, logo = "logo")
+                2 -> listItem(3, isNew = true, logo = "logo") + "," + listItem(4, isNew = false, logo = "logo")
+                else -> error("Fetched older items after banner candidates were complete")
+            }
+            respondJson(success("""{"collaborations":[$rows],"hasNext":true}"""))
+        }.use { client ->
+            val candidates = repository(client).bannerCandidates().getOrThrow()
+            assertEquals(listOf(0, 1, 2), requested)
+            assertEquals(listOf(1L, 2L, 3L), candidates.filter { it.serverIsNew == true }.map { it.id })
+        }
+    }
+
+    private fun repository(client: HttpClient) = CollaborationRepositoryImpl(CollaborationService(client), MapService(client))
+
+    private fun mockClient(handler: suspend MockRequestHandleScope.(HttpRequestData) -> io.ktor.client.request.HttpResponseData) =
+        HttpClient(MockEngine(handler)) {
+            expectSuccess = true
+            install(DefaultRequest) { header(HttpHeaders.ContentType, ContentType.Application.Json) }
+            install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true }) }
+        }
+
+    private suspend fun HttpRequestData.jsonBody() = Json.parseToJsonElement(body.toByteArray().decodeToString()).jsonObject
+
+    private fun MockRequestHandleScope.respondJson(body: String, status: HttpStatusCode = HttpStatusCode.OK) =
+        respond(body, status, headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString()))
+
+    private fun success(data: String) = """{"resultCode":"D-00","message":"OK","data":$data}"""
+
+    private fun failure(code: String, message: String) = """{"resultCode":"$code","message":"$message","data":null}"""
+
+    private fun listItem(id: Int, isNew: Boolean = false, logo: String? = null): String {
+        val status = if (logo == null) "END" else "ONGOING"
+        val imageUrl = logo?.let { "\"$it\"" } ?: "null"
+        return """
+            {"collaborationId":$id,"collaborationImageUrl":"poster","collaborationName":"콜라보",
+             "brandId":10,"brandName":"브랜드 10","brandImageUrl":$imageUrl,"status":"$status",
+             "startDate":"2026-12-16T09:00:00","endDate":null,"isNew":$isNew}
+        """.trimIndent()
+    }
+}

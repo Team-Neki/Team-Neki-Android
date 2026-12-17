@@ -6,9 +6,9 @@ import androidx.paging.cachedIn
 import com.neki.android.core.ui.MviIntentStore
 import com.neki.android.core.ui.mviIntentStore
 import com.neki.android.feature.event.api.EventNavKey
-import com.neki.android.feature.event.impl.data.CollaborationQuery
-import com.neki.android.feature.event.impl.data.CollaborationRepository
-import com.neki.android.feature.event.impl.data.allCollaborationStatuses
+import com.neki.android.core.model.CollaborationQuery
+import com.neki.android.core.dataapi.repository.CollaborationRepository
+import com.neki.android.core.model.allCollaborationStatuses
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -68,10 +68,11 @@ internal class CollaborationListViewModel @AssistedInject constructor(
 
     private fun loadBrands(reduce: (CollaborationListState.() -> CollaborationListState) -> Unit) {
         if (brandJob?.isActive == true) return
+        reduce { copy(brandLoadError = null) }
         brandJob = viewModelScope.launch {
-            repository.brands(allCollaborationStatuses)
-                .onSuccess { brands -> reduce { copy(brands = brands, brandLoadFailed = false) } }
-                .onFailure { reduce { copy(brandLoadFailed = true) } }
+            repository.filters(allCollaborationStatuses)
+                .onSuccess { filters -> reduce { copy(brands = filters.brands, brandLoadError = null) } }
+                .onFailure { error -> reduce { copy(brandLoadError = error) } }
         }
     }
 }
