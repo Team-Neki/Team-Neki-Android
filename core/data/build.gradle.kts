@@ -52,4 +52,7 @@ dependencies {
     implementation(libs.androidx.datastore.core)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.paging.runtime)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.ktor.client.mock)
 }
