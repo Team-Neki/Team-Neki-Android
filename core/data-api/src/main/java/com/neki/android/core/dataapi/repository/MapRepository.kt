@@ -19,9 +19,13 @@ interface MapRepository {
         brandIds: List<Long>,
     ): Result<List<PhotoBooth>>
 
+    /**
+     * [userLocation]은 (경도, 위도)이며, 주면 서버가 가까운 순으로 정렬해 내려준다.
+     */
     suspend fun getPhotoBoothsByPolygon(
         coordinates: List<Pair<Double, Double>>,
         brandIds: List<Long>,
+        userLocation: Pair<Double, Double>? = null,
     ): Result<List<PhotoBooth>>
 
     suspend fun saveBrandOrder(brandIds: List<Long>): Result<Unit>
