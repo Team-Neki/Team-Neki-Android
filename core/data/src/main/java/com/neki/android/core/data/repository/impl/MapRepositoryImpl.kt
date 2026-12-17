@@ -20,8 +20,6 @@ import com.neki.android.core.model.PhotoBooth
 import com.neki.android.core.model.SearchBrand
 import com.neki.android.core.model.SearchCompletionType
 import com.neki.android.core.model.SearchFilterGroup
-import io.ktor.client.plugins.ClientRequestException
-import io.ktor.http.HttpStatusCode
 import javax.inject.Inject
 
 private const val PAGE_SIZE = 20
@@ -55,19 +53,13 @@ class MapRepositoryImpl @Inject constructor(
         brandIds: List<Long>,
         userLocation: Pair<Double, Double>?,
     ): Result<List<PhotoBooth>> = runSuspendCatching {
-        val request = PhotoBoothPolygonRequest(
-            coordinates = coordinates.map { it.toCoordinate() },
-            brandIds = brandIds,
-            userLocation = userLocation?.toCoordinate(),
-        )
-
-        try {
-            mapService.getPhotoBoothsByPolygon(request).data.toModels()
-        } catch (e: ClientRequestException) {
-            // userLocation을 아직 모르는 서버는 알 수 없는 필드를 400으로 거절하므로, 위치 없이 한 번 더 조회한다 (모든 서버에 반영되면 제거)
-            if (userLocation == null || e.response.status != HttpStatusCode.BadRequest) throw e
-            mapService.getPhotoBoothsByPolygon(request.copy(userLocation = null)).data.toModels()
-        }
+        mapService.getPhotoBoothsByPolygon(
+            request = PhotoBoothPolygonRequest(
+                coordinates = coordinates.map { it.toCoordinate() },
+                brandIds = brandIds,
+                userLocation = userLocation?.toCoordinate(),
+            ),
+        ).data.toModels()
     }
 
     override suspend fun saveBrandOrder(brandIds: List<Long>): Result<Unit> = runSuspendCatching {
