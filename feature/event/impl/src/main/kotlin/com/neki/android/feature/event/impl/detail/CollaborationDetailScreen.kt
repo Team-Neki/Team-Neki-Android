@@ -180,7 +180,7 @@ internal fun CollaborationDetailScreen(
                         onSource = { onIntent(CollaborationDetailIntent.ClickSource) },
                     )
                 }
-                if (related.itemCount > 0) {
+                if (related.itemCount > 0 || related.loadState.refresh is LoadState.Error) {
                     item {
                         SectionDivider()
                         RelatedCollaborations(detail.summary.status, related) { onIntent(CollaborationDetailIntent.OpenRelated(it)) }
@@ -363,10 +363,11 @@ private fun RelatedCollaborations(
                     CollaborationCard(item, { onClick(item.id) }, Modifier.width(140.dp), compact = true, showDaysToEnd = true)
                 }
             }
-            when (items.loadState.append) {
-                is LoadState.Error -> item { CollaborationRetry(items::retry, Modifier.width(180.dp)) }
-                is LoadState.Loading -> item { CollaborationLoading(Modifier.width(80.dp)) }
-                is LoadState.NotLoading -> Unit
+            val loadState = items.loadState
+            when {
+                loadState.refresh is LoadState.Error || loadState.append is LoadState.Error ->
+                    item { CollaborationRetry(items::retry, Modifier.width(180.dp)) }
+                loadState.append is LoadState.Loading -> item { CollaborationLoading(Modifier.width(80.dp)) }
             }
         }
     }

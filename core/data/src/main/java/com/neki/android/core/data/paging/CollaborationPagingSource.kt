@@ -16,6 +16,8 @@ internal class CollaborationPagingSource(
     private val loadBrandImages: suspend () -> Map<Long, String>,
 ) : PagingSource<Int, CollaborationSummary>() {
     private val imageLock = Mutex()
+    private val loadedIdsLock = Mutex()
+    private val loadedIds = mutableSetOf<Long>()
     private var fallbackImages: Map<Long, String>? = null
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, CollaborationSummary> =
@@ -27,8 +29,13 @@ internal class CollaborationPagingSource(
             } else {
                 emptyMap()
             }
+            val items = response.collaborations.map { it.toModel(images) }
+            val uniqueItems = loadedIdsLock.withLock {
+                if (params is LoadParams.Refresh) loadedIds.clear()
+                items.filter { loadedIds.add(it.id) }
+            }
             LoadResult.Page(
-                data = response.collaborations.map { it.toModel(images) },
+                data = uniqueItems,
                 prevKey = if (page == 0) null else page - 1,
                 nextKey = if (response.hasNext && response.collaborations.isNotEmpty()) page + 1 else null,
             )

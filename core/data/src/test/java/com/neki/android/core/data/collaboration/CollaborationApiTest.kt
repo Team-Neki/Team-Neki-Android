@@ -74,6 +74,33 @@ class CollaborationApiTest {
     }
 
     @Test
+    fun listSkipsOverlappingIdsWithoutEndingPagination() = runBlocking {
+        mockClient { request ->
+            val page = request.jsonBody().getValue("page").jsonPrimitive.int
+            val ids = when (page) {
+                0 -> listOf(1, 2, 2)
+                1 -> listOf(2)
+                else -> listOf(2, 3)
+            }
+            val rows = ids.joinToString(",") { listItem(it) }
+            respondJson(success("""{"collaborations":[$rows],"hasNext":${page < 2}}"""))
+        }.use { client ->
+            val source = CollaborationPagingSource(CollaborationService(client), CollaborationQuery().toRequest(), 20) {
+                emptyMap()
+            }
+            val first = source.load(PagingSource.LoadParams.Refresh(null, 20, false)) as PagingSource.LoadResult.Page
+            val overlap = source.load(PagingSource.LoadParams.Append(1, 20, false)) as PagingSource.LoadResult.Page
+            val last = source.load(PagingSource.LoadParams.Append(2, 20, false)) as PagingSource.LoadResult.Page
+
+            assertEquals(listOf(1L, 2L), first.data.map { it.id })
+            assertTrue(overlap.data.isEmpty())
+            assertEquals(2, overlap.nextKey)
+            assertEquals(listOf(3L), last.data.map { it.id })
+            assertNull(last.nextKey)
+        }
+    }
+
+    @Test
     fun filterIgnoresZeroCountsAndMatchesBrandImagesInMapOrder() = runBlocking {
         mockClient { request ->
             when (request.url.encodedPath) {
