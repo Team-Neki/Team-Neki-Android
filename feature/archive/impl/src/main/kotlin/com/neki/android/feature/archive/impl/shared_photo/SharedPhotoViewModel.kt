@@ -11,6 +11,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import java.util.UUID
 import javax.inject.Inject
 
 @HiltViewModel
@@ -36,10 +37,30 @@ class SharedPhotoViewModel @Inject constructor(
                         loadPhoto(intent.token, reduce)
                     }
                 }
-                is SharedPhotoIntent.Save -> {
+                is SharedPhotoIntent.RequestSave -> {
                     if (state is SharedPhotoState.Loaded && !state.isSaving && !state.isSaved) {
-                        if (intent.isLoggedIn) savePhoto(state, reduce, postSideEffect)
+                        if (intent.isLoggedIn) reduce { state.copy(showSaveOptions = true, albumSelectionId = null) }
                         else postSideEffect(SharedPhotoEffect.NavigateToLogin)
+                    }
+                }
+                SharedPhotoIntent.DismissSaveOptions -> {
+                    if (state is SharedPhotoState.Loaded) reduce { state.copy(showSaveOptions = false) }
+                }
+                SharedPhotoIntent.SaveWithoutAlbum -> {
+                    if (state is SharedPhotoState.Loaded && state.showSaveOptions) {
+                        savePhoto(state, folderId = null, reduce, postSideEffect)
+                    }
+                }
+                SharedPhotoIntent.ChooseAlbum -> {
+                    if (state is SharedPhotoState.Loaded && state.showSaveOptions) {
+                        val requestId = UUID.randomUUID().toString()
+                        reduce { state.copy(showSaveOptions = false, albumSelectionId = requestId) }
+                        postSideEffect(SharedPhotoEffect.NavigateToSelectAlbum(requestId))
+                    }
+                }
+                is SharedPhotoIntent.SaveInAlbum -> {
+                    if (state is SharedPhotoState.Loaded && state.albumSelectionId == intent.requestId) {
+                        savePhoto(state, intent.folderId, reduce, postSideEffect)
                     }
                 }
                 SharedPhotoIntent.Retry -> loadPhoto(token, reduce)
@@ -50,6 +71,10 @@ class SharedPhotoViewModel @Inject constructor(
 
     fun openLink(token: String?, refresh: Boolean = false) {
         store.onIntent(SharedPhotoIntent.OpenLink(token, refresh))
+    }
+
+    fun saveInAlbum(requestId: String, folderId: Long) {
+        store.onIntent(SharedPhotoIntent.SaveInAlbum(requestId, folderId))
     }
 
     private fun loadPhoto(token: String?, reduce: (SharedPhotoState.() -> SharedPhotoState) -> Unit) {
@@ -75,16 +100,17 @@ class SharedPhotoViewModel @Inject constructor(
 
     private fun savePhoto(
         state: SharedPhotoState.Loaded,
+        folderId: Long?,
         reduce: (SharedPhotoState.() -> SharedPhotoState) -> Unit,
         postSideEffect: (SharedPhotoEffect) -> Unit,
     ) {
         val currentToken = token ?: return
         if (!savingTokens.add(currentToken)) return
-        reduce { state.copy(isSaving = true) }
+        reduce { state.copy(isSaving = true, showSaveOptions = false, albumSelectionId = null) }
 
         viewModelScope.launch {
             val result = try {
-                photoRepository.saveSharedPhoto(currentToken)
+                photoRepository.saveSharedPhoto(currentToken, folderId)
             } finally {
                 savingTokens.remove(currentToken)
             }

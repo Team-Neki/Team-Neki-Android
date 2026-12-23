@@ -32,6 +32,7 @@ import com.neki.android.core.navigation.main.EntryProviderInstaller
 import com.neki.android.core.navigation.main.MainNavigator
 import com.neki.android.core.navigation.main.toEntries
 import com.neki.android.core.navigation.result.LocalResultEventBus
+import com.neki.android.core.navigation.result.ResultEffect
 import com.neki.android.core.navigation.result.ResultEventBus
 import com.neki.android.core.navigation.root.RootNavKey
 import com.neki.android.core.navigation.root.RootNavigationState
@@ -43,6 +44,9 @@ import com.neki.android.feature.archive.impl.shared_photo.SharedPhotoViewModel
 import com.neki.android.feature.auth.api.AuthNavKey
 import com.neki.android.feature.auth.impl.navigation.authEntryProvider
 import com.neki.android.feature.photo_upload.api.navigateToQRScan
+import com.neki.android.feature.select_album.api.SelectAlbumAction
+import com.neki.android.feature.select_album.api.SelectAlbumNavKey
+import com.neki.android.feature.select_album.api.SharedPhotoAlbumSelectedResult
 import com.neki.android.feature.select_album.api.navigateToSelectAlbum
 import androidx.core.content.IntentCompat
 import com.neki.android.core.analytics.event.GlobalAnalyticsEvent
@@ -138,6 +142,7 @@ class MainActivity : ComponentActivity() {
                     val isLoggedIn = rootNavigationState.currentRootKey == RootNavKey.Main
                     val isCheckingAuth = !isLoggedIn && authNavigator.state.currentKey == AuthNavKey.Splash
                     val sharedPhoto = sharedPhotoRequest
+                    val isSelectingSharedPhotoAlbum = isLoggedIn && sharedPhotoAlbumPicker() != null
 
                     LaunchedEffect(isLoggedIn, isSigningInForSharedPhoto) {
                         if (isLoggedIn) isSigningInForSharedPhoto = false
@@ -146,12 +151,24 @@ class MainActivity : ComponentActivity() {
                         resultBus.sendResult(result = PhotoUploadedResult, allowDuplicate = false)
                     }
 
-                    if (sharedPhoto != null && !isCheckingAuth && (isLoggedIn || !isSigningInForSharedPhoto)) {
+                    ResultEffect<SharedPhotoAlbumSelectedResult>(resultBus) { result ->
+                        if (rootNavigationState.currentRootKey == RootNavKey.Main) {
+                            sharedPhotoViewModel.saveInAlbum(result.requestId, result.folderId)
+                        }
+                    }
+
+                    if (sharedPhoto != null && !isCheckingAuth && !isSelectingSharedPhotoAlbum &&
+                        (isLoggedIn || !isSigningInForSharedPhoto)
+                    ) {
                         SharedPhotoRoute(
                             viewModel = sharedPhotoViewModel,
                             isLoggedIn = isLoggedIn,
                             navigateBack = ::returnToHome,
                             navigateToLogin = { isSigningInForSharedPhoto = true },
+                            navigateToSelectAlbum = { requestId ->
+                                prepareHome()
+                                mainNavigator.navigateToSelectAlbum(SelectAlbumAction.PickForSharedPhoto(requestId))
+                            },
                             prepareHome = ::prepareHome,
                             background = { DefaultContent() },
                         )
@@ -236,7 +253,13 @@ class MainActivity : ComponentActivity() {
         return true
     }
 
+    private fun sharedPhotoAlbumPicker(): SelectAlbumNavKey.SelectAlbum? {
+        val current = mainNavigator.state.currentKey as? SelectAlbumNavKey.SelectAlbum
+        return current?.takeIf { it.action is SelectAlbumAction.PickForSharedPhoto }
+    }
+
     private fun showSharedPhoto(token: String?, refresh: Boolean) {
+        if (refresh) sharedPhotoAlbumPicker()?.let(mainNavigator::remove)
         sharedPhotoViewModel.openLink(token, refresh)
         isSigningInForSharedPhoto = false
         sharedPhotoRequest = SharedPhotoRequest(token)

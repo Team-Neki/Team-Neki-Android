@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 sealed interface SelectAlbumAction {
 
     @Serializable
+    data class PickForSharedPhoto(val requestId: String) : SelectAlbumAction
+
+    @Serializable
     data class UploadFromQR(
         val imageUrl: String,
     ) : SelectAlbumAction

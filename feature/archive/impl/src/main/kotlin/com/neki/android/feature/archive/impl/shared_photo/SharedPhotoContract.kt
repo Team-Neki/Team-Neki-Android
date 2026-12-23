@@ -8,6 +8,8 @@ internal sealed interface SharedPhotoState {
         val photo: SharedPhoto,
         val isSaving: Boolean = false,
         val isSaved: Boolean = false,
+        val showSaveOptions: Boolean = false,
+        val albumSelectionId: String? = null,
     ) : SharedPhotoState
     data object Unavailable : SharedPhotoState
     data object LoadFailed : SharedPhotoState
@@ -15,7 +17,11 @@ internal sealed interface SharedPhotoState {
 
 internal sealed interface SharedPhotoIntent {
     class OpenLink(val token: String?, val refresh: Boolean) : SharedPhotoIntent
-    class Save(val isLoggedIn: Boolean) : SharedPhotoIntent
+    class RequestSave(val isLoggedIn: Boolean) : SharedPhotoIntent
+    data object DismissSaveOptions : SharedPhotoIntent
+    data object SaveWithoutAlbum : SharedPhotoIntent
+    data object ChooseAlbum : SharedPhotoIntent
+    class SaveInAlbum(val requestId: String, val folderId: Long) : SharedPhotoIntent
     data object Retry : SharedPhotoIntent
     data object Back : SharedPhotoIntent
 }
@@ -23,5 +29,6 @@ internal sealed interface SharedPhotoIntent {
 internal sealed interface SharedPhotoEffect {
     data object NavigateBack : SharedPhotoEffect
     data object NavigateToLogin : SharedPhotoEffect
+    class NavigateToSelectAlbum(val requestId: String) : SharedPhotoEffect
     class NotifySaveResult(val photo: SharedPhoto, val saved: Boolean) : SharedPhotoEffect
 }
