@@ -30,7 +30,8 @@ ex) 1.4.6 — BuildConst.VERSION_NAME과 일치
 
 ## 📝 Play Store 출시 노트
 - release-notes/1.4.6/ko-KR.txt (사용자용 문구 1~500자)
-- release 라벨 필수. main 머지 후 프로덕션 자동 제출, 성공 후 태그·GitHub Release 자동 생성
+- 일반 출시는 `release` 라벨과 merge commit을 사용합니다. `main` 머지 후 Play 내부테스트에 배포됩니다.
+- 내부 QA 통과 versionCode를 지정해 별도 프로덕션 워크플로를 수동 실행합니다. 직접 제출 시 내부 QA 생략 사유를 기록합니다.
 
 ## 📙 업데이트 사항 (작업 PR 및 작업 내용)
 -

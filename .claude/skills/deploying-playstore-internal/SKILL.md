@@ -1,39 +1,45 @@
 ---
 name: deploying-playstore-internal
-description: Use when deploying this repository to Play Store production through a release PR, explicitly requested internal testing, or checking automatic release status.
+description: Use for Neki Play internal QA deployments, explicit production submissions, and Play release status checks.
 ---
 
-# Deploying Play Store
+# 네키 Play Store 배포
 
-별도 트랙 지정 없이 "배포"라고 하면 **프로덕션 배포**를 뜻한다. 내부테스트는 사용자가 명시한 경우에만 진행한다.
+Firebase 개발 테스트는 [Firebase 배포 스킬](../deploying-firebase/SKILL.md)을 따른다. 릴리즈 PR의 제목과 브랜치, 머지 방식은 [PR 규칙](../git-conventions/references/pull-request.md)을 따른다.
 
-## 프로덕션 배포
+## Play 내부테스트
 
-1. 릴리즈 PR의 diff에 `build-logic/src/main/java/com/neki/android/buildlogic/const/BuildConst.kt`의 `VERSION_NAME`과 `release-notes/<version>/ko-KR.txt`를 함께 포함한다. 버전은 이전 main보다 높은 `major.minor.patch`이고, 노트는 사용자용 문구 1~500자다. `versionCode`는 전체 Play 트랙의 최댓값 다음 번호로 자동 계산하므로 직접 올리지 않는다.
-2. 기본 head는 `develop`, base는 `main`, 제목은 `[release] v<version>`, 라벨은 `release`다. 버전·제목·노트 검증과 CI를 확인하고 merge commit으로 머지한다. 세부 규칙은 `.claude/skills/git-conventions/references/pull-request.md`를 따른다.
-3. 동일 버전·동일 git tree의 게시된 내부테스트 후보가 있으면 기존 versionCode의 AAB를 프로덕션으로 승급한다. 소스가 달라졌거나 출처를 확인할 수 없는 기존 내부 빌드는 재사용하지 않고 새로 빌드한다.
-4. `.github/workflows/deploy-playstore.yml`이 **release 라벨이 있는 main PR의 실제 머지**만 처리한다. 머지 커밋을 고정해 CI를 다시 실행하고, 통과한 정확한 소스를 프로덕션에 제출한다. PR 생성·닫기만으로는 배포하지 않는다.
-5. Play API에서 검토 중·승인 후 게시 대기·게시됨 중 하나로 제출 성공을 확인한 뒤 해당 커밋에 `v<version>` 태그와 GitHub Release를 생성한다. 태그 push는 배포 트리거가 아니다. 태그를 수동 생성하거나 기존 태그를 이동·삭제하지 않는다.
-6. GitHub Release에는 사용자용 노트, GitHub가 생성한 PR 변경 내역, 버전 코드·소스 SHA·Play 상태가 기록된다. `.github/workflows/playstore-status.yml`이 약 15분 간격으로 상태를 갱신한다. 검토 중을 게시 완료로 보고하지 않는다. '게시됨'은 Google의 트랙 제공 상태이며 출시 비율·중지 여부의 상세는 Console에서 확인한다.
-7. 성공 후 develop이 배포 커밋의 조상이면 자동 fast-forward한다. 새 개발 커밋으로 갈라졌다면 자동 동기화하지 않는다.
-
-## 재시도와 확인
-
-- Actions에서 실패한 배포 run을 재실행한다. 동일 버전·소스의 프로덕션 제출이 이미 확인되면 업로드를 반복하지 않고 태그·Release 생성을 이어간다.
-- 미제출 빌드가 있으면 같은 versionCode로 다시 제출한다. 다른 소스의 동일 버전, 태그 충돌, 다른 프로덕션 검토 진행 중, 검토 거절은 자동 진행하지 않는다.
-- 업로드 후 제출 상태를 확인할 수 없으면 실패로 남기고 태그를 만들지 않는다. 상태 조회 실패를 게시 완료로 치환하지 않는다.
-- 실제 배포 없이 연결을 확인하려면 `.github/workflows/verify-github-release.yml`을 실행한다. 테스트·Fastlane 파싱·Google Play 읽기 전용 조회만 수행한다.
+- 같은 저장소의 `release` 라벨 PR을 `main`에 merge commit으로 머지하면 `deploy-playstore-internal.yml`이 머지 SHA로 CI를 실행하고 Release AAB를 내부 트랙에 올린다.
+- QA팀에 Actions 실행 링크, 소스 SHA, Summary의 versionCode를 공유한다. 수정본으로 QA하려면 새 릴리즈 PR을 머지한 뒤 새 versionCode를 확인한다.
+- 명시적으로 별도 커밋을 QA에 올려달라는 요청에는 수동 실행도 사용할 수 있다.
 
 ```bash
-gh run list --repo Team-Neki/Team-Neki-Android --workflow=deploy-playstore.yml --limit 3
-gh workflow run playstore-status.yml --repo Team-Neki/Team-Neki-Android
-gh workflow run verify-github-release.yml --repo Team-Neki/Team-Neki-Android
+gh workflow run deploy-playstore-internal.yml -R Team-Neki/Team-Neki-Android -f ref=<branch-or-sha>
 ```
 
-## 내부테스트 배포
+## 프로덕션 심사 제출
 
-`.github/workflows/deploy-playstore-internal.yml`을 명시적으로 수동 실행한다. 입력 ref를 커밋 SHA로 고정하고 CI 통과 후 내부 트랙에 업로드한다. 프로덕션용 태그·GitHub Release는 생성하지 않는다. Firebase QA는 `.claude/skills/deploying-firebase/SKILL.md`의 별도 debug APK 경로다.
+출시 요청에서 머지된 `main` 릴리즈 PR 번호와 QA를 통과한 versionCode를 확인한다. 기본 브랜치의 워크플로를 `promote`로 실행한다. 같은 앱 버전·Git 트리의 게시된 내부 빌드 중 지정한 versionCode만 승격한다. 프로덕션보다 낮거나 같은 신규 후보는 승격할 수 없다.
 
 ```bash
-gh workflow run deploy-playstore-internal.yml --repo Team-Neki/Team-Neki-Android -f ref=develop
+gh workflow run deploy-playstore.yml -R Team-Neki/Team-Neki-Android -f release_pr=<number> -f mode=promote -f version_code=<code>
 ```
+
+내부 QA 생략을 명시한 요청은 `direct`와 생략 사유를 사용한다. 핫픽스는 Play에 실제 게시된 태그를 기준으로 준비한다. 수동 제출 액션은 CI를 통과한 최신 `main` 릴리즈 PR 머지 커밋에서 빌드한다. `main`에 미출시 변경이 이미 섞인 핫픽스는 별도 경로가 필요하므로 현재 `main`을 그대로 제출하지 않는다.
+
+```bash
+gh workflow run deploy-playstore.yml -R Team-Neki/Team-Neki-Android -f release_pr=<number> -f mode=direct -f skip_reason='<생략 사유>'
+```
+
+요청한 배포 실행을 찾아 결과까지 확인한다. 제출 확인 뒤 배포 SHA에 태그와 GitHub Release가 생성된다. Play 심사 제출, 승인 후 게시 대기, 게시 완료를 구분해 보고한다.
+
+```bash
+gh run list -R Team-Neki/Team-Neki-Android --workflow=deploy-playstore.yml --limit 5
+gh run watch <run-id> -R Team-Neki/Team-Neki-Android --exit-status
+```
+
+실패는 `gh run view <run-id> --log-failed`로 확인한다. Play가 같은 소스의 제출을 이미 확인한 경우 재실행은 태그·릴리즈 생성부터 이어간다. 다른 심사 진행 중이거나 Play가 수동 검토 제출을 요구하면 Play Console에서 상태를 확인한다.
+
+## 상태 조회와 연결 검증
+
+`playstore-status.yml`은 약 15분마다 GitHub Release의 Play 상태를 갱신한다. 읽기 전용 연결 검증은 `verify-github-release.yml`을 수동 실행한다.

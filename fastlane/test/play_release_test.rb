@@ -99,6 +99,14 @@ class PlayReleaseTest < Minitest::Test
     PlayRelease::Production.new(config: @config, sha: SHA, tree: TREE, github: @github, play: play, sleeper: -> {}, clock: @clock)
   end
 
+  def direct_submission
+    PlayRelease::Submission.new(mode: "direct", version_code: "", skip_reason: "Small hotfix")
+  end
+
+  def promotion(version_code)
+    PlayRelease::Submission.new(mode: "promote", version_code: version_code.to_s, skip_reason: "")
+  end
+
   def no_upload
     ->(_code, _track) { flunk "Must not upload another binary" }
   end
@@ -118,6 +126,8 @@ class PlayReleaseTest < Minitest::Test
     @config.validate_pr!(title: "[release] v1.4.6", base_version: "1.4.5")
     assert_raises(RuntimeError) { @config.validate_pr!(title: "[release] v1.4.7", base_version: "1.4.5") }
     assert_raises(RuntimeError) { @config.validate_pr!(title: "[release] v1.4.6", base_version: "1.4.6") }
+    @config.validate_pr!(title: "[release] v1.4.6", base_version: "1.4.6", allow_same_version: true)
+    assert_raises(RuntimeError) { @config.validate_pr!(title: "[release] v1.4.6", base_version: "1.4.7", allow_same_version: true) }
     assert_raises(RuntimeError) { PlayRelease.version_from('VERSION_NAME = "1.4.6-rc1"') }
   end
 
@@ -167,7 +177,7 @@ class PlayReleaseTest < Minitest::Test
   def test_new_release_uploads_once_then_creates_tag_and_release
     uploads = []
     play = FakePlay.new([], [summary])
-    result = runner(play).run { |code| uploads << code; 44 }
+    result = runner(play).run(submission: direct_submission) { |code| uploads << code; 44 }
     assert_equal [nil], uploads
     assert_equal "IN_REVIEW", result["state"]
     assert_equal [[:tag, "v1.4.6", SHA], [:release, "v1.4.6", SHA]], @github.events
@@ -177,115 +187,129 @@ class PlayReleaseTest < Minitest::Test
   end
 
   def test_submitted_release_retry_reuses_uploaded_binary
-    runner(FakePlay.new([summary])).run(&no_upload)
+    runner(FakePlay.new([summary])).run(submission: direct_submission, &no_upload)
     assert_equal 2, @github.events.length
   end
 
   def test_not_sent_release_retry_passes_existing_version_code
     codes = []
-    result = runner(FakePlay.new([summary("NOT_SENT_FOR_REVIEW")], [summary])).run { |code| codes << code; code }
+    result = runner(FakePlay.new([summary("NOT_SENT_FOR_REVIEW")], [summary])).run(submission: direct_submission) { |code| codes << code; code }
     assert_equal [44], codes
     assert_equal "IN_REVIEW", result["state"]
   end
 
-  def test_identical_internal_candidate_is_promoted_without_rebuilding
+  def test_promote_uses_the_approved_version_code_even_when_a_newer_candidate_exists
     name = PlayRelease.candidate_name(@config.version, TREE)
-    candidate = summary("PUBLISHED", name: name)
-    play = FakePlay.new([], [summary(name: name)], internal: [candidate])
+    production = summary("PUBLISHED", name: "1.4.5", code: 43)
+    candidates = [summary("PUBLISHED", name: name, code: 44), summary("PUBLISHED", name: name, code: 45)]
+    play = FakePlay.new([production], [summary(name: name)], internal: candidates)
     uploads = []
-    result = runner(play).run { |code, track| uploads << [code, track]; code }
+
+    result = runner(play).run(submission: promotion(44)) { |code, track| uploads << [code, track]; code }
+
     assert_equal [[44, "internal"]], uploads
     assert_equal 44, result["version_code"]
     assert_equal name, result["release_name"]
     assert_equal TREE, result["artifact_tree"]
   end
 
-  def test_changed_internal_source_requires_a_new_build
-    candidate = summary("PUBLISHED", name: PlayRelease.candidate_name(@config.version, OTHER_SHA))
-    uploads = []
-    runner(FakePlay.new([], [summary], internal: [candidate])).run { |code, track| uploads << [code, track]; 44 }
-    assert_equal [[nil, nil]], uploads
-  end
-
-  def test_unpublished_internal_candidate_is_not_promoted
-    candidate = summary("DRAFT", name: PlayRelease.candidate_name(@config.version, TREE))
-    uploads = []
-    runner(FakePlay.new([], [summary], internal: [candidate])).run { |code, track| uploads << [code, track]; 44 }
-    assert_equal [[nil, nil]], uploads
-  end
-
-  def test_highest_matching_internal_candidate_is_selected
+  def test_promotion_rejects_a_missing_unpublished_or_different_source_candidate
     name = PlayRelease.candidate_name(@config.version, TREE)
-    candidates = [summary("PUBLISHED", name: name, code: 42), summary("PUBLISHED", name: name, code: 44)]
-    runner(FakePlay.new([], [summary(name: name)], internal: candidates)).run do |code, track|
-      assert_equal 44, code
-      assert_equal "internal", track
-      code
+    wrong_source = PlayRelease.candidate_name(@config.version, OTHER_SHA)
+    [[], [summary("DRAFT", name: name)], [summary("PUBLISHED", name: wrong_source)]].each do |candidates|
+      play = FakePlay.new([], internal: candidates)
+      assert_raises(RuntimeError) { runner(play).run(submission: promotion(44), &no_upload) }
+    end
+    assert_empty @github.events
+  end
+
+  def test_internal_candidate_must_exceed_all_production_artifacts
+    production = summary("PUBLISHED", name: "1.4.5").merge(
+      "activeArtifacts" => [{ "versionCode" => 48 }, { "versionCode" => 50 }],
+    )
+    [49, 50].each do |code|
+      assert_raises(RuntimeError) do
+        runner(FakePlay.new([production])).run(submission: promotion(code), &no_upload)
+      end
     end
   end
 
-  def test_promoted_production_retry_does_not_promote_again
-    candidate_name = PlayRelease.candidate_name(@config.version, TREE)
-    runner(FakePlay.new([summary(name: candidate_name)])).run(&no_upload)
+  def test_promoted_production_retry_accepts_only_the_submitted_version_code
+    name = PlayRelease.candidate_name(@config.version, TREE)
+    assert_raises(RuntimeError) do
+      runner(FakePlay.new([summary(name: name)])).run(submission: promotion(45), &no_upload)
+    end
+    runner(FakePlay.new([summary(name: name)])).run(submission: promotion(44), &no_upload)
     assert_equal 44, PlayRelease.manifest(@github.created_body)["version_code"]
+  end
+
+  def test_submission_requires_an_explicit_mode_and_its_inputs
+    [
+      ["unknown", "", "reason"], ["promote", "", ""], ["promote", "0", ""],
+      ["promote", "44", "reason"], ["direct", "", "  "], ["direct", "44", "reason"],
+    ].each do |mode, code, reason|
+      assert_raises(RuntimeError) { PlayRelease::Submission.new(mode: mode, version_code: code, skip_reason: reason) }
+    end
+    assert_equal 44, promotion(44).version_code
+    assert_nil direct_submission.version_code
   end
 
   def test_already_created_release_is_idempotent
     @github.existing = tracked_release
     @github.tagged = true
     play = FakePlay.new(RuntimeError.new("Should not query Play"))
-    assert_equal 44, runner(play).run(&no_upload)["version_code"]
+    assert_equal 44, runner(play).run(submission: direct_submission, &no_upload)["version_code"]
     assert_equal 0, play.calls
     assert_nil @github.created_body
   end
 
   def test_existing_github_release_from_other_source_blocks_upload
     @github.existing = tracked_release.merge("body" => PlayRelease.status_block(data.merge("sha" => OTHER_SHA)))
-    assert_raises(RuntimeError) { runner(FakePlay.new([])).run(&no_upload) }
+    assert_raises(RuntimeError) { runner(FakePlay.new([])).run(submission: direct_submission, &no_upload) }
   end
 
   def test_tag_collision_is_checked_before_upload
     @github.tag_error = "tag points to another SHA"
-    assert_raises(RuntimeError) { runner(FakePlay.new([])).run(&no_upload) }
+    assert_raises(RuntimeError) { runner(FakePlay.new([])).run(submission: direct_submission, &no_upload) }
     assert_empty @github.events
   end
 
   def test_tagged_but_missing_play_release_does_not_reupload
     @github.tagged = true
-    assert_raises(RuntimeError) { runner(FakePlay.new([])).run(&no_upload) }
+    assert_raises(RuntimeError) { runner(FakePlay.new([])).run(submission: direct_submission, &no_upload) }
   end
 
   def test_other_commit_with_same_version_blocks_upload
     releases = [summary(name: @config.release_name(OTHER_SHA))]
-    assert_raises(RuntimeError) { runner(FakePlay.new(releases)).run(&no_upload) }
+    assert_raises(RuntimeError) { runner(FakePlay.new(releases)).run(submission: direct_submission, &no_upload) }
   end
 
   def test_other_review_is_not_cancelled_by_a_new_release
     releases = [summary(name: "1.4.5 (previous)")]
-    assert_raises(RuntimeError) { runner(FakePlay.new(releases)).run(&no_upload) }
+    assert_raises(RuntimeError) { runner(FakePlay.new(releases)).run(submission: direct_submission, &no_upload) }
     assert_empty @github.events
   end
 
   def test_superseded_main_commit_cannot_upload_an_older_release
     @github.current_main = OTHER_SHA
-    error = assert_raises(RuntimeError) { runner(FakePlay.new([])).run(&no_upload) }
+    error = assert_raises(RuntimeError) { runner(FakePlay.new([])).run(submission: direct_submission, &no_upload) }
     assert_includes error.message, "superseded"
     assert_empty @github.events
   end
 
   def test_rejected_release_requires_corrected_pr
-    assert_raises(RuntimeError) { runner(FakePlay.new([summary("NOT_APPROVED")])).run(&no_upload) }
+    assert_raises(RuntimeError) { runner(FakePlay.new([summary("NOT_APPROVED")])).run(submission: direct_submission, &no_upload) }
     assert_empty @github.events
   end
 
   def test_no_tag_if_upload_succeeds_but_submission_is_unconfirmed
     play = FakePlay.new([], [summary("NOT_SENT_FOR_REVIEW")])
-    assert_raises(RuntimeError) { runner(play).run { 44 } }
+    assert_raises(RuntimeError) { runner(play).run(submission: direct_submission) { 44 } }
     assert_empty @github.events
   end
 
   def test_play_error_does_not_become_a_successful_release
-    assert_raises(RuntimeError) { runner(FakePlay.new(RuntimeError.new("HTTP 403"))).run(&no_upload) }
+    assert_raises(RuntimeError) { runner(FakePlay.new(RuntimeError.new("HTTP 403"))).run(submission: direct_submission, &no_upload) }
     assert_empty @github.events
   end
 
@@ -327,9 +351,40 @@ class PlayReleaseTest < Minitest::Test
     assert_equal 0, play.calls
   end
 
-  def test_missing_play_release_is_not_marked_published
+  def test_missing_play_release_preserves_state_and_other_releases_are_updated
+    release = tracked_release
+    other = tracked_release.merge(
+      "id" => 13, "tag_name" => "v1.4.7",
+      "body" => PlayRelease.status_block(data.merge("release_name" => "1.4.7", "version_code" => 45)),
+    )
+    @github.all_releases = [release, other]
+
+    PlayRelease.sync_statuses(github: @github, play: FakePlay.new([summary("PUBLISHED", name: "1.4.7", code: 45)]))
+
+    missing_body, other_body = @github.updates.map(&:last)
+    assert_equal data.merge("play_unavailable" => true), PlayRelease.manifest(missing_body)
+    assert_includes missing_body, "**검토 중** · 현재 Play에서 조회할 수 없음"
+    assert_equal "PUBLISHED", PlayRelease.manifest(other_body)["state"]
+  end
+
+  def test_missing_play_release_is_not_rewritten_and_recovers_on_reappearance
+    release = tracked_release.merge("body" => PlayRelease.status_block(data.merge("play_unavailable" => true)))
+    @github.all_releases = [release]
+
+    PlayRelease.sync_statuses(github: @github, play: FakePlay.new([]))
+    assert_empty @github.updates
+
+    PlayRelease.sync_statuses(github: @github, play: FakePlay.new([summary]))
+    body = @github.updates.first.last
+    assert_equal data, PlayRelease.manifest(body)
+    refute_includes body, "현재 Play에서 조회할 수 없음"
+  end
+
+  def test_status_sync_raises_on_play_api_failure
     @github.all_releases = [tracked_release]
-    assert_raises(RuntimeError) { PlayRelease.sync_statuses(github: @github, play: FakePlay.new([])) }
+    assert_raises(RuntimeError) do
+      PlayRelease.sync_statuses(github: @github, play: FakePlay.new(RuntimeError.new("HTTP 503")))
+    end
     assert_empty @github.updates
   end
 

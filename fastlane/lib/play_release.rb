@@ -73,8 +73,10 @@ module PlayRelease
       "#{version} (#{sha[0, 12]})"
     end
 
-    def validate_pr!(title:, base_version:)
+    def validate_pr!(title:, base_version:, allow_same_version: false)
       raise "Release PR title must be [release] #{tag}" unless title == "[release] #{tag}"
+      return if allow_same_version && version == base_version
+
       raise "Release version must be newer than #{base_version}" unless Gem::Version.new(version) > Gem::Version.new(base_version)
     end
 
@@ -175,8 +177,12 @@ module PlayRelease
     raise "A newer main commit superseded this release; refusing a stale upload" unless github.main_sha == sha
   end
 
+  def self.version_codes(release)
+    release.fetch("activeArtifacts", []).map { |artifact| Integer(artifact.fetch("versionCode")) }
+  end
+
   def self.version_code(release)
-    codes = release.fetch("activeArtifacts").map { |artifact| Integer(artifact.fetch("versionCode")) }
+    codes = version_codes(release)
     raise "Expected exactly one positive versionCode" unless codes.length == 1 && codes.first.positive?
 
     codes.first
@@ -197,11 +203,12 @@ module PlayRelease
   end
 
   def self.status_block(data)
+    availability = data["play_unavailable"] ? " · 현재 Play에서 조회할 수 없음" : ""
     <<~TEXT.strip
       #{START}
       ## Google Play 프로덕션 상태
 
-      - 상태: **#{STATES.fetch(data.fetch('state'))}**
+      - 상태: **#{STATES.fetch(data.fetch('state'))}**#{availability}
       - 버전: #{data.fetch('version')} (versionCode #{data.fetch('version_code')})
       - 배포 커밋: `#{data.fetch('sha')}`
       - 상태 변경 확인: #{data.fetch('updated_at')}
@@ -219,6 +226,29 @@ module PlayRelease
     body.sub(pattern) { status_block(data) }
   end
 
+  class Submission
+    attr_reader :version_code
+
+    def self.from_env
+      new(mode: ENV.fetch("RELEASE_MODE"), version_code: ENV.fetch("RELEASE_VERSION_CODE"), skip_reason: ENV.fetch("RELEASE_SKIP_REASON"))
+    end
+
+    def initialize(mode:, version_code:, skip_reason:)
+      case mode
+      when "promote"
+        raise "Promotion requires a positive versionCode" unless version_code.match?(/\A[1-9]\d*\z/)
+        raise "QA skip reason is only used for direct submission" unless skip_reason.strip.empty?
+
+        @version_code = Integer(version_code)
+      when "direct"
+        raise "Direct submission takes no internal versionCode" unless version_code.strip.empty?
+        raise "Direct submission requires a QA skip reason" if skip_reason.strip.empty?
+      else
+        raise "Unsupported production submission mode"
+      end
+    end
+  end
+
   class Production
     def initialize(config:, sha:, tree:, github:, play:, sleeper: -> { sleep 15 }, clock: -> { Time.now.utc.iso8601 })
       raise "Invalid release SHA" unless sha.match?(/\A[0-9a-f]{40}\z/)
@@ -228,12 +258,15 @@ module PlayRelease
     end
 
     # upload receives an existing versionCode for a retry, or nil for a new build.
-    def run(&upload)
+    def run(submission:, &upload)
+      requested_code = submission.version_code
       tagged = @github.check_tag!(@config.tag, @sha)
       existing_github = @github.release(@config.tag)
       if existing_github
         data = PlayRelease.manifest(existing_github.fetch("body"))
         raise "Existing GitHub release has a different source" unless data && data["sha"] == @sha && data["version"] == @config.version
+        raise "GitHub release has a different versionCode" if requested_code && data.fetch("version_code") != requested_code
+
         @github.ensure_tag!(@config.tag, @sha)
         return data
       end
@@ -245,6 +278,9 @@ module PlayRelease
       raise "Version already uploaded from a different source" if same_version.any? { |release| !names.include?(release.fetch("releaseName")) }
       existing = releases.find { |release| names.include?(release.fetch("releaseName")) }
       raise "Tagged release is not visible in Play; refusing to upload it again" if tagged && existing.nil?
+      if existing && requested_code && PlayRelease.version_code(existing) != requested_code
+        raise "Production release has a different versionCode"
+      end
       if existing && PlayRelease.state(existing) == "NOT_APPROVED"
         raise "This version was rejected; prepare a corrected release PR"
       end
@@ -252,10 +288,15 @@ module PlayRelease
       unless submitted
         PlayRelease.ensure_current_main!(@github, @sha)
         raise "Another production release is in review" if releases.any? { |release| PlayRelease.state(release) == "IN_REVIEW" && release != existing }
-        candidate = unless existing
-          @play.releases("internal")
-            .select { |release| release.fetch("releaseName") == @candidate_name && PlayRelease.state(release) == "PUBLISHED" }
-            .max_by { |release| PlayRelease.version_code(release) }
+        candidate = if existing.nil? && requested_code
+          production_max = releases.flat_map { |release| PlayRelease.version_codes(release) }.max || 0
+          raise "Internal versionCode must exceed production versionCodes" unless requested_code > production_max
+
+          @play.releases("internal").find do |release|
+            release.fetch("releaseName") == @candidate_name &&
+              PlayRelease.state(release) == "PUBLISHED" &&
+              PlayRelease.version_code(release) == requested_code
+          end || raise("QA versionCode is not published in internal testing for this source")
         end
         source = existing || candidate
         source_track = existing ? "production" : (candidate && "internal")
@@ -298,13 +339,22 @@ module PlayRelease
       summary = summaries.find do |item|
         item["releaseName"] == data.fetch("release_name") && version_code(item) == data.fetch("version_code")
       end
-      if summary.nil? || !STATES.key?(state(summary))
+      if summary.nil?
+        next if data["play_unavailable"]
+
+        updated = data.merge("play_unavailable" => true)
+      elsif !STATES.key?(state(summary))
         errors << "#{release.fetch('tag_name')}: no known Play lifecycle state"
         next
+      else
+        updated = data.dup
+        updated.delete("play_unavailable")
+        if state(summary) != data.fetch("state")
+          updated.merge!("state" => state(summary), "updated_at" => clock.call)
+        end
       end
-      next if state(summary) == data.fetch("state")
+      next if updated == data
 
-      updated = data.merge("state" => state(summary), "updated_at" => clock.call)
       github.update_release(release, replace_status(release.fetch("body"), updated))
     end
     raise errors.join("\n") unless errors.empty?

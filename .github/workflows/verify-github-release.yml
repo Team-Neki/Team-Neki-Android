@@ -1,6 +1,10 @@
 name: Verify Release Automation
 
 on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop, main]
   workflow_dispatch:
 
 permissions:
@@ -26,8 +30,10 @@ jobs:
       - name: Test orchestration without publishing
         run: bundle exec ruby fastlane/test/play_release_test.rb
       - name: Parse Fastlane lanes without running a deploy
+        if: github.event_name == 'workflow_dispatch'
         run: bundle exec fastlane lanes
       - name: Verify read-only Google Play lifecycle API
+        if: github.event_name == 'workflow_dispatch'
         env:
           PLAY_STORE_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON_KEY }}
         run: |
@@ -46,5 +52,5 @@ jobs:
             end
           '
       - name: Remove restored credentials
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch'
         run: rm -f "$PLAY_STORE_JSON_KEY_PATH"

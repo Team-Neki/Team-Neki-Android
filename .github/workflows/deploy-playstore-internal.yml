@@ -1,6 +1,9 @@
 name: Deploy Play Store Internal Testing
 
 on:
+  pull_request:
+    branches: [main]
+    types: [closed]
   workflow_dispatch:
     inputs:
       ref:
@@ -13,13 +16,28 @@ permissions:
 
 jobs:
   resolve:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged == true &&
+       contains(github.event.pull_request.labels.*.name, 'release') &&
+       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.source.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ github.event.pull_request.merge_commit_sha || inputs.ref }}
+          fetch-depth: 0
+      - name: Validate merged release
+        if: github.event_name == 'pull_request'
+        env:
+          RELEASE_PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          git rev-parse --verify HEAD^2 >/dev/null || { echo '::error::The release PR must use a merge commit.'; exit 1; }
+          export RELEASE_BASE_SHA
+          RELEASE_BASE_SHA=$(git rev-parse HEAD^1)
+          ruby fastlane/release_cli.rb validate
       - id: source
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
@@ -36,8 +54,10 @@ jobs:
     timeout-minutes: 45
     concurrency:
       group: playstore-upload
-      cancel-in-progress: false
+      queue: max
     env:
+      RELEASE_SHA: ${{ github.event.pull_request.merge_commit_sha || '' }}
+      GH_TOKEN: ${{ github.token }}
       GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false'
       PLAY_STORE_JSON_KEY_PATH: /tmp/play-store-key.json
     steps:
