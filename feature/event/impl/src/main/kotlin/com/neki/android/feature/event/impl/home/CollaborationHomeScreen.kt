@@ -46,8 +46,10 @@ import com.neki.android.feature.event.impl.component.CollaborationBrandChip
 import com.neki.android.feature.event.impl.component.CollaborationIcon
 import com.neki.android.feature.event.impl.component.CollaborationLoading
 import com.neki.android.feature.event.impl.component.CollaborationRetry
+import com.neki.android.feature.event.impl.component.CollaborationRequestDialog
+import com.neki.android.feature.event.impl.component.requestError
 import com.neki.android.feature.event.impl.component.collaborationCards
-import com.neki.android.feature.event.impl.data.CollaborationSummary
+import com.neki.android.core.model.CollaborationSummary
 import kotlinx.coroutines.flow.flowOf
 
 @Composable
@@ -65,11 +67,13 @@ internal fun CollaborationHomeRoute(
             CollaborationHomeEffect.OpenNotifications -> navigateToNotifications()
         }
     }
+    val collaborations = viewModel.collaborations.collectAsLazyPagingItems()
     CollaborationHomeScreen(
         state = state,
-        collaborations = viewModel.collaborations.collectAsLazyPagingItems(),
+        collaborations = collaborations,
         onIntent = viewModel.store::onIntent,
     )
+    CollaborationRequestDialog(*state.metadataErrors.toTypedArray(), collaborations.loadState.requestError())
 }
 
 @Composable
@@ -105,7 +109,7 @@ internal fun CollaborationHomeScreen(
                         } else {
                             CollaborationCarousel(state.banners, openDetail, Modifier.requiredWidth(screenWidth))
                         }
-                        if (state.hasMetadataError) {
+                        if (state.metadataErrors.isNotEmpty()) {
                             CollaborationRetry({ onIntent(CollaborationHomeIntent.LoadMetadata) })
                         }
                     }

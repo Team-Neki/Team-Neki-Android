@@ -38,10 +38,12 @@ import com.neki.android.core.designsystem.topbar.BackTitleTopBar
 import com.neki.android.core.designsystem.ui.theme.NekiTheme
 import com.neki.android.core.ui.compose.collectWithLifecycle
 import com.neki.android.feature.event.impl.component.CollaborationIcon
+import com.neki.android.feature.event.impl.component.CollaborationRequestDialog
+import com.neki.android.feature.event.impl.component.requestError
 import com.neki.android.feature.event.impl.component.collaborationCards
-import com.neki.android.feature.event.impl.data.CollaborationStatus
-import com.neki.android.feature.event.impl.data.CollaborationSummary
-import com.neki.android.feature.event.impl.data.allCollaborationStatuses
+import com.neki.android.core.model.CollaborationStatus
+import com.neki.android.core.model.CollaborationSummary
+import com.neki.android.core.model.allCollaborationStatuses
 import kotlinx.coroutines.flow.flowOf
 
 @Composable
@@ -57,11 +59,9 @@ internal fun CollaborationListRoute(
             is CollaborationListEffect.OpenDetail -> navigateToDetail(effect.id)
         }
     }
-    CollaborationListScreen(
-        state,
-        viewModel.collaborations.collectAsLazyPagingItems(),
-        viewModel.store::onIntent,
-    )
+    val collaborations = viewModel.collaborations.collectAsLazyPagingItems()
+    CollaborationListScreen(state, collaborations, viewModel.store::onIntent)
+    CollaborationRequestDialog(state.brandLoadError, collaborations.loadState.requestError())
 }
 
 @Composable

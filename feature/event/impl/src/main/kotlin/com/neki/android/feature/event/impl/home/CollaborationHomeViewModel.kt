@@ -5,9 +5,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.cachedIn
 import com.neki.android.core.ui.MviIntentStore
 import com.neki.android.core.ui.mviIntentStore
-import com.neki.android.feature.event.impl.data.CollaborationQuery
-import com.neki.android.feature.event.impl.data.CollaborationRepository
-import com.neki.android.feature.event.impl.data.openCollaborationStatuses
+import com.neki.android.core.model.CollaborationQuery
+import com.neki.android.core.dataapi.repository.CollaborationRepository
+import com.neki.android.core.model.openCollaborationStatuses
 import com.neki.android.feature.event.impl.data.selectCollaborationBanners
 import com.neki.android.feature.event.impl.data.toggleSelection
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -60,17 +60,17 @@ internal class CollaborationHomeViewModel @Inject constructor(
 
     private fun loadMetadata(reduce: (CollaborationHomeState.() -> CollaborationHomeState) -> Unit) {
         if (metadataJob?.isActive == true) return
-        reduce { copy(isLoadingBanners = true, hasMetadataError = false) }
+        reduce { copy(isLoadingBanners = true, metadataErrors = emptyList()) }
         metadataJob = viewModelScope.launch {
-            val brandsRequest = async { repository.brands(openCollaborationStatuses) }
+            val brandsRequest = async { repository.filters(openCollaborationStatuses) }
             val bannersRequest = async { repository.bannerCandidates() }
             val brands = brandsRequest.await()
             val banners = bannersRequest.await()
             reduce {
                 copy(
-                    brands = brands.getOrDefault(this.brands),
+                    brands = brands.getOrNull()?.brands ?: this.brands,
                     banners = banners.getOrNull()?.let { selectCollaborationBanners(it, LocalDate.now()) } ?: this.banners,
-                    hasMetadataError = brands.isFailure || banners.isFailure,
+                    metadataErrors = listOfNotNull(brands.exceptionOrNull(), banners.exceptionOrNull()),
                     isLoadingBanners = false,
                 )
             }

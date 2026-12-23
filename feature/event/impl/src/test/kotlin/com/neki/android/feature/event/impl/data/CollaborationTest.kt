@@ -1,5 +1,8 @@
 package com.neki.android.feature.event.impl.data
 
+import com.neki.android.core.model.CollaborationBrand
+import com.neki.android.core.model.CollaborationStatus
+import com.neki.android.core.model.CollaborationSummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

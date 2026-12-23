@@ -45,7 +45,7 @@ import com.neki.android.core.designsystem.ui.theme.NekiTheme
 import com.neki.android.feature.event.impl.component.CollaborationEmpty
 import com.neki.android.feature.event.impl.component.CollaborationPoster
 import com.neki.android.feature.event.impl.component.period
-import com.neki.android.feature.event.impl.data.CollaborationSummary
+import com.neki.android.core.model.CollaborationSummary
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 
