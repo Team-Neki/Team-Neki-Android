@@ -1,42 +1,45 @@
 ---
 name: deploying-playstore-internal
-description: Use when deploying to Play Store Internal Testing in this repository, including creating and pushing a release tag.
+description: Use for Neki Play internal QA deployments, explicit production submissions, and Play release status checks.
 ---
 
-# Deploying Play Store Internal Testing
+# 네키 Play Store 배포
 
-이 레포에서 Play Store 내부테스트 배포는 `v*` 형식의 태그를 push하면 `.github/workflows/deploy-playstore.yml`이 트리거되어 `fastlane deploy` (`internal` lane → `create_github_release` lane)를 실행하는 방식이다.
+Firebase 개발 테스트는 [Firebase 배포 스킬](../deploying-firebase/SKILL.md)을 따른다. 릴리즈 PR의 제목과 브랜치, 머지 방식은 [PR 규칙](../git-conventions/references/pull-request.md)을 따른다.
 
-## 사전 확인
+## Play 내부테스트
 
-- 배포 전 `develop` → `main` 릴리즈 PR(`[release] v<versionName>`)이 merge commit으로 머지돼 있어야 한다(`.claude/skills/git-conventions/references/pull-request.md`의 Release PR 참고).
-- 배포 대상은 항상 `main` 브랜치의 HEAD여야 한다. 워크플로우의 "Verify tag points to main HEAD" 단계가 태그 커밋과 `origin/main` HEAD가 다르면 배포를 실패시킨다.
-- 배포 전 `main`의 CI(`android-ci.yml`)가 통과했는지 확인한다.
-- 태그 push는 되돌리기 어려운 동작이므로 실행 전 사용자에게 확인받는다.
-
-## 절차
-
-1. 태그명은 `v<versionName>` 형식을 쓴다 (예: `v1.3.5`). `versionCode`는 fastlane이 `production, beta, alpha, internal` 전체 트랙의 기존 최대값을 조회해 자동으로 다음 값을 계산하므로 직접 지정하지 않는다.
-2. 로컬 `main`을 최신 `origin/main`으로 맞춘 뒤 태그를 생성하고 push한다.
+- 같은 저장소의 `release` 라벨 PR을 `main`에 merge commit으로 머지하면 `deploy-playstore-internal.yml`이 머지 SHA로 CI를 실행하고 Release AAB를 내부 트랙에 올린다.
+- QA팀에 Actions 실행 링크, 소스 SHA, Summary의 versionCode를 공유한다. 수정본으로 QA하려면 새 릴리즈 PR을 머지한 뒤 새 versionCode를 확인한다.
+- 명시적으로 별도 커밋을 QA에 올려달라는 요청에는 수동 실행도 사용할 수 있다.
 
 ```bash
-git fetch origin main
-git checkout main && git reset --hard origin/main
-git tag v<versionName>
-git push origin v<versionName>
+gh workflow run deploy-playstore-internal.yml -R Team-Neki/Team-Neki-Android -f ref=<branch-or-sha>
 ```
 
-3. push 후 `gh run list --repo Team-Neki/Team-Neki-Android --workflow=deploy-playstore.yml --limit 1`로 워크플로우가 트리거됐는지 확인한다.
-4. `gh run view <run-id> --repo Team-Neki/Team-Neki-Android`로 진행 상태를 확인하고, 실패 시 `gh run view <run-id> --log-failed`로 원인을 파악한다.
-5. 완료되면 `create_github_release` lane이 직전 태그 대비 커밋 로그로 GitHub Release도 함께 생성한다.
-6. 배포가 끝나면 `develop`을 `main`으로 fast-forward해 릴리즈 PR 머지 커밋을 develop에도 맞춘다. develop에 main에 없는 커밋이 생겼다면 fast-forward하지 않고 사용자에게 알린다.
+## 프로덕션 심사 제출
+
+출시 요청에서 머지된 `main` 릴리즈 PR 번호와 QA를 통과한 versionCode를 확인한다. 기본 브랜치의 워크플로를 `promote`로 실행한다. 같은 앱 버전·Git 트리의 게시된 내부 빌드 중 지정한 versionCode만 승격한다. 프로덕션보다 낮거나 같은 신규 후보는 승격할 수 없다.
 
 ```bash
-git fetch origin develop main
-git merge-base --is-ancestor origin/develop origin/main && git push origin origin/main:refs/heads/develop
+gh workflow run deploy-playstore.yml -R Team-Neki/Team-Neki-Android -f release_pr=<number> -f mode=promote -f version_code=<code>
 ```
 
-## 흔한 실패 원인
+내부 QA 생략을 명시한 요청은 `direct`와 생략 사유를 사용한다. 핫픽스는 Play에 실제 게시된 태그를 기준으로 준비한다. 수동 제출 액션은 CI를 통과한 최신 `main` 릴리즈 PR 머지 커밋에서 빌드한다. `main`에 미출시 변경이 이미 섞인 핫픽스는 별도 경로가 필요하므로 현재 `main`을 그대로 제출하지 않는다.
 
-- 태그 커밋이 `main` HEAD와 다름 → 원격과 로컬 태그를 모두 지우고(`git push origin --delete v<versionName>`, `git tag -d v<versionName>`) `main` 최신 커밋에 다시 붙인다. 로컬 태그를 지우지 않으면 이후 `git tag v<versionName>`가 실패한다.
-- `neki_key_store.jks`를 찾지 못함 → "Restore release keystore" 단계(`secrets.RELEASE_KEYSTORE_BASE64`)가 워크플로우에 있는지 확인한다.
+```bash
+gh workflow run deploy-playstore.yml -R Team-Neki/Team-Neki-Android -f release_pr=<number> -f mode=direct -f skip_reason='<생략 사유>'
+```
+
+요청한 배포 실행을 찾아 결과까지 확인한다. 제출 확인 뒤 배포 SHA에 태그와 GitHub Release가 생성된다. Play 심사 제출, 승인 후 게시 대기, 게시 완료를 구분해 보고한다.
+
+```bash
+gh run list -R Team-Neki/Team-Neki-Android --workflow=deploy-playstore.yml --limit 5
+gh run watch <run-id> -R Team-Neki/Team-Neki-Android --exit-status
+```
+
+실패는 `gh run view <run-id> --log-failed`로 확인한다. Play가 같은 소스의 제출을 이미 확인한 경우 재실행은 태그·릴리즈 생성부터 이어간다. 다른 심사 진행 중이거나 Play가 수동 검토 제출을 요구하면 Play Console에서 상태를 확인한다.
+
+## 상태 조회와 연결 검증
+
+`playstore-status.yml`은 약 15분마다 GitHub Release의 Play 상태를 갱신한다. 읽기 전용 연결 검증은 `verify-github-release.yml`을 수동 실행한다.
