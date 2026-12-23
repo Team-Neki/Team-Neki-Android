@@ -47,7 +47,9 @@ import com.neki.android.core.designsystem.button.NekiTextButton
 import com.neki.android.core.designsystem.dialog.SingleButtonAlertDialog
 import com.neki.android.core.designsystem.topbar.BackTitleTopBar
 import com.neki.android.core.designsystem.ui.theme.NekiTheme
+import com.neki.android.core.ui.component.AlbumUploadOption
 import com.neki.android.core.ui.component.LoadingIndicator
+import com.neki.android.core.ui.component.SelectWithAlbumDialog
 import com.neki.android.core.ui.compose.collectWithLifecycle
 import com.neki.android.core.ui.toast.NekiToast
 import com.neki.android.feature.archive.impl.R
@@ -64,6 +66,7 @@ fun SharedPhotoRoute(
     isLoggedIn: Boolean,
     navigateBack: () -> Unit,
     navigateToLogin: () -> Unit,
+    navigateToSelectAlbum: (String) -> Unit,
     prepareHome: () -> Unit,
     background: @Composable () -> Unit,
 ) {
@@ -81,6 +84,12 @@ fun SharedPhotoRoute(
         when (effect) {
             SharedPhotoEffect.NavigateBack -> navigateBack()
             SharedPhotoEffect.NavigateToLogin -> navigateToLogin()
+            is SharedPhotoEffect.NavigateToSelectAlbum -> {
+                val current = viewModel.store.uiState.value
+                if (current is SharedPhotoState.Loaded && current.albumSelectionId == effect.requestId) {
+                    navigateToSelectAlbum(effect.requestId)
+                }
+            }
             is SharedPhotoEffect.NotifySaveResult -> {
                 val current = viewModel.store.uiState.value
                 if (current is SharedPhotoState.Loaded && current.photo === effect.photo) {
@@ -98,7 +107,7 @@ fun SharedPhotoRoute(
             is SharedPhotoState.Loaded -> SharedPhotoScreen(
                 state = current,
                 onBack = onBack,
-                onSave = { viewModel.store.onIntent(SharedPhotoIntent.Save(isLoggedIn)) },
+                onSave = { viewModel.store.onIntent(SharedPhotoIntent.RequestSave(isLoggedIn)) },
                 onRetry = { viewModel.store.onIntent(SharedPhotoIntent.Retry) },
             )
 
@@ -108,6 +117,20 @@ fun SharedPhotoRoute(
                 onRetry = { viewModel.store.onIntent(SharedPhotoIntent.Retry) },
             )
         }
+    }
+
+    val loaded = state as? SharedPhotoState.Loaded
+    if (isLoggedIn && loaded?.showSaveOptions == true) {
+        SelectWithAlbumDialog(
+            onDismissRequest = { viewModel.store.onIntent(SharedPhotoIntent.DismissSaveOptions) },
+            onSelect = { option ->
+                val intent = when (option) {
+                    AlbumUploadOption.WITHOUT_ALBUM -> SharedPhotoIntent.SaveWithoutAlbum
+                    AlbumUploadOption.WITH_ALBUM -> SharedPhotoIntent.ChooseAlbum
+                }
+                viewModel.store.onIntent(intent)
+            },
+        )
     }
 }
 

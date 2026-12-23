@@ -64,6 +64,11 @@ internal fun SelectAlbumRoute(
     viewModel.store.sideEffects.collectWithLifecycle { sideEffect ->
         when (sideEffect) {
             SelectAlbumSideEffect.NavigateBack -> navigateBack()
+            is SelectAlbumSideEffect.SendSharedPhotoAlbumResult -> {
+                resultEventBus.sendResult(result = sideEffect.result, allowDuplicate = false)
+                navigateBack()
+            }
+
             is SelectAlbumSideEffect.SendUploadResult -> {
                 resultEventBus.sendResult(result = PhotoUploadedResult, allowDuplicate = false)
                 navigateBack()

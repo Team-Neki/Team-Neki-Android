@@ -2,6 +2,7 @@ package com.neki.android.feature.select_album.impl
 
 import androidx.compose.foundation.text.input.TextFieldState
 import com.neki.android.core.model.AlbumPreview
+import com.neki.android.feature.select_album.api.SharedPhotoAlbumSelectedResult
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.PersistentList
 import kotlinx.collections.immutable.persistentListOf
@@ -40,6 +41,7 @@ sealed interface SelectAlbumIntent {
 
 sealed interface SelectAlbumSideEffect {
     data object NavigateBack : SelectAlbumSideEffect
+    data class SendSharedPhotoAlbumResult(val result: SharedPhotoAlbumSelectedResult) : SelectAlbumSideEffect
     data class SendUploadResult(val album: AlbumPreview) : SelectAlbumSideEffect
     data object SendAlbumCreatedResult : SelectAlbumSideEffect
     data object SendPhotoMovedResult : SelectAlbumSideEffect
