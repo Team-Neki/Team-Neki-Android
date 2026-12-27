@@ -15,6 +15,7 @@ data class ArchiveMainState(
     val recentPhotos: ImmutableList<Photo> = persistentListOf(),
     val isShowAddAlbumBottomSheet: Boolean = false,
     val albumNameTextState: TextFieldState = TextFieldState(),
+    val showCollaborationIntro: Boolean = false,
     val notificationGuideType: NotificationGuideType? = null,
     val showNotificationPermissionDeniedDialog: Boolean = false,
     val isNotificationDeniedDialogFromGuide: Boolean = false,
@@ -58,7 +59,15 @@ sealed interface ArchiveMainIntent {
         val isNotificationGranted: Boolean,
         val shouldShowNotificationRationale: Boolean,
         val appVersionCode: Long,
+        val isAppUpdated: Boolean,
     ) : ArchiveMainIntent
+    data object DismissCollaborationIntro : ArchiveMainIntent
+    data object OpenCollaborationFromIntro : ArchiveMainIntent
+    data class RequestNotificationsFromCollaborationIntro(
+        val isGranted: Boolean,
+        val shouldShowRationale: Boolean,
+    ) : ArchiveMainIntent
+
     data object ClickNotificationGuideConfirm : ArchiveMainIntent
     data object DismissNotificationGuide : ArchiveMainIntent
     data class CompleteNotificationGuidePermission(val isGranted: Boolean) : ArchiveMainIntent
@@ -68,6 +77,7 @@ sealed interface ArchiveMainIntent {
 sealed interface ArchiveMainSideEffect {
     data object NavigateToQRScan : ArchiveMainSideEffect
     data object NavigateToNotification : ArchiveMainSideEffect
+    data object NavigateToCollaboration : ArchiveMainSideEffect
     data object RequestNotificationPermission : ArchiveMainSideEffect
     data object MoveAppSettingsForNotification : ArchiveMainSideEffect
     data object RequestNotificationGuidePermission : ArchiveMainSideEffect

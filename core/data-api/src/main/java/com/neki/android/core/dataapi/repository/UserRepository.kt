@@ -12,6 +12,7 @@ interface UserRepository {
     suspend fun setAutoNotificationGuideShown(epochDay: Long)
     val updateNotificationGuideVersionCode: Flow<Long>
     suspend fun setUpdateNotificationGuideChecked(versionCode: Long)
+    suspend fun consumeCollaborationIntro(isAppUpdated: Boolean, versionCode: Long): Boolean
     val hasRequestedNotificationPermission: Flow<Boolean>
     suspend fun setNotificationPermissionRequested()
     suspend fun clearNotificationGuideRecord()

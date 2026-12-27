@@ -10,10 +10,10 @@ import com.neki.android.core.common.const.TermConst
 import com.neki.android.core.common.permission.NotificationGuideType
 import com.neki.android.core.common.permission.marketingAgreementToastMessage
 import com.neki.android.core.dataapi.repository.FolderRepository
-import com.neki.android.core.dataapi.repository.NotificationRepository
 import com.neki.android.core.dataapi.repository.PhotoRepository
 import com.neki.android.core.dataapi.repository.TermRepository
 import com.neki.android.core.dataapi.repository.UserRepository
+import com.neki.android.core.domain.usecase.SyncPushAgreementUseCase
 import com.neki.android.core.model.Photo
 import com.neki.android.core.ui.MviIntentStore
 import com.neki.android.core.ui.mviIntentStore
@@ -25,6 +25,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import timber.log.Timber
+import java.io.IOException
 import java.time.LocalDate
 import javax.inject.Inject
 
@@ -37,7 +38,7 @@ class ArchiveMainViewModel @Inject constructor(
     private val folderRepository: FolderRepository,
     private val userRepository: UserRepository,
     private val termRepository: TermRepository,
-    private val notificationRepository: NotificationRepository,
+    private val syncPushAgreement: SyncPushAgreementUseCase,
     private val analyticsLogger: AnalyticsLogger,
 ) : ViewModel() {
 
@@ -67,7 +68,8 @@ class ArchiveMainViewModel @Inject constructor(
         reduce: (ArchiveMainState.() -> ArchiveMainState) -> Unit,
         postSideEffect: (ArchiveMainSideEffect) -> Unit,
     ) {
-        if (intent != ArchiveMainIntent.EnterArchiveMainScreen && intent !is ArchiveMainIntent.CheckNotificationGuide) {
+        val isGrantedIntroClick = intent is ArchiveMainIntent.RequestNotificationsFromCollaborationIntro && intent.isGranted
+        if (!isGrantedIntroClick && intent != ArchiveMainIntent.EnterArchiveMainScreen && intent !is ArchiveMainIntent.CheckNotificationGuide) {
             reduce { copy(isFirstEntered = false) }
         }
         when (intent) {
@@ -127,6 +129,17 @@ class ArchiveMainViewModel @Inject constructor(
 
             // Notification Guide Intent
             is ArchiveMainIntent.CheckNotificationGuide -> checkNotificationGuide(intent, reduce)
+            ArchiveMainIntent.DismissCollaborationIntro -> reduce { copy(showCollaborationIntro = false) }
+            ArchiveMainIntent.OpenCollaborationFromIntro -> if (state.showCollaborationIntro) {
+                reduce { copy(showCollaborationIntro = false) }
+                postSideEffect(ArchiveMainSideEffect.NavigateToCollaboration)
+            }
+            is ArchiveMainIntent.RequestNotificationsFromCollaborationIntro -> {
+                if (state.showCollaborationIntro && !intent.isGranted) {
+                    reduce { copy(showCollaborationIntro = false) }
+                    requestNotificationsFromCollaborationIntro(intent.shouldShowRationale, postSideEffect)
+                }
+            }
             ArchiveMainIntent.ClickNotificationGuideConfirm -> handleNotificationGuideConfirm(state, reduce, postSideEffect)
             ArchiveMainIntent.DismissNotificationGuide -> reduce { copy(notificationGuideType = null) }
             ArchiveMainIntent.DenyNotificationGuidePermissionPermanent -> reduce {
@@ -164,6 +177,17 @@ class ArchiveMainViewModel @Inject constructor(
         lastNotificationGuideCheckEpochDay = today
 
         viewModelScope.launch {
+            val showCollaborationIntro = try {
+                userRepository.consumeCollaborationIntro(intent.isAppUpdated, intent.appVersionCode)
+            } catch (error: IOException) {
+                Timber.e(error)
+                false
+            }
+            if (showCollaborationIntro) {
+                reduce { copy(showCollaborationIntro = true) }
+                return@launch
+            }
+
             val checkedVersionCode = userRepository.updateNotificationGuideVersionCode.first()
             val shouldCheck = NotificationGuideType.shouldCheckUpdateGuide(
                 todayEpochDay = today,
@@ -193,6 +217,24 @@ class ArchiveMainViewModel @Inject constructor(
             userRepository.setAutoNotificationGuideShown(today)
             isMarketingAgreedAtGuide = userInfo.isMarketingTermAgreed
             reduce { copy(notificationGuideType = guideType) }
+        }
+    }
+
+    private fun requestNotificationsFromCollaborationIntro(
+        shouldShowRationale: Boolean,
+        postSideEffect: (ArchiveMainSideEffect) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val canRequest = NotificationGuideType.canRequestNotificationPermission(
+                sdkInt = Build.VERSION.SDK_INT,
+                hasRequestedBefore = userRepository.hasRequestedNotificationPermission.first(),
+                shouldShowRationale = shouldShowRationale,
+            )
+            if (canRequest) {
+                requestNotificationGuidePermission(postSideEffect)
+            } else {
+                postSideEffect(ArchiveMainSideEffect.MoveAppSettingsForNotificationGuide)
+            }
         }
     }
 
@@ -258,8 +300,7 @@ class ArchiveMainViewModel @Inject constructor(
 
     private fun updatePushAgreement(isGranted: Boolean) {
         viewModelScope.launch {
-            val token = notificationRepository.getPushToken() ?: return@launch
-            notificationRepository.updateNotification(token, isGranted)
+            syncPushAgreement(isGranted)
                 .onFailure { e -> Timber.e(e) }
         }
     }
