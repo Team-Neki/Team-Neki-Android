@@ -115,7 +115,7 @@ class SelectAlbumViewModel @AssistedInject constructor(
             val targetFolderIds = albums.map { it.id }
             val result = when (action) {
                 is SelectAlbumAction.PickForSharedPhoto -> {
-                    val selection = SharedPhotoAlbumSelectedResult(action.requestId, albums.first().id)
+                    val selection = SharedPhotoAlbumSelectedResult(action.requestId, albums.first())
                     if (store.uiState.value.hasCreatedAlbum) postSideEffect(SelectAlbumSideEffect.SendAlbumCreatedResult)
                     postSideEffect(SelectAlbumSideEffect.SendSharedPhotoAlbumResult(selection))
                     return@launch

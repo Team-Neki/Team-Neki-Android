@@ -1,5 +1,6 @@
 package com.neki.android.feature.archive.impl.shared_photo
 
+import com.neki.android.core.model.AlbumPreview
 import com.neki.android.core.model.SharedPhoto
 
 internal sealed interface SharedPhotoState {
@@ -16,12 +17,12 @@ internal sealed interface SharedPhotoState {
 }
 
 internal sealed interface SharedPhotoIntent {
-    class OpenLink(val token: String?, val refresh: Boolean) : SharedPhotoIntent
+    class OpenLink(val token: String?, val requestId: String?) : SharedPhotoIntent
     class RequestSave(val isLoggedIn: Boolean) : SharedPhotoIntent
     data object DismissSaveOptions : SharedPhotoIntent
     data object SaveWithoutAlbum : SharedPhotoIntent
     data object ChooseAlbum : SharedPhotoIntent
-    class SaveInAlbum(val requestId: String, val folderId: Long) : SharedPhotoIntent
+    class SaveInAlbum(val requestId: String, val album: AlbumPreview) : SharedPhotoIntent
     data object Retry : SharedPhotoIntent
     data object Back : SharedPhotoIntent
 }
@@ -30,5 +31,9 @@ internal sealed interface SharedPhotoEffect {
     data object NavigateBack : SharedPhotoEffect
     data object NavigateToLogin : SharedPhotoEffect
     class NavigateToSelectAlbum(val requestId: String) : SharedPhotoEffect
-    class NotifySaveResult(val photo: SharedPhoto, val saved: Boolean) : SharedPhotoEffect
+    class NotifySaveResult(
+        val requestId: String,
+        val saved: Boolean,
+        val savedAlbum: AlbumPreview?,
+    ) : SharedPhotoEffect
 }
