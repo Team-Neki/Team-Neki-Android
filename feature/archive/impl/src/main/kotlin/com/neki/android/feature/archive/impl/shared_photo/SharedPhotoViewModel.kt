@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.neki.android.core.common.exception.SharedPhotoUnavailableException
 import com.neki.android.core.dataapi.repository.PhotoRepository
+import com.neki.android.core.model.AlbumPreview
 import com.neki.android.core.ui.mviIntentStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -48,7 +49,7 @@ class SharedPhotoViewModel @Inject constructor(
                 }
                 SharedPhotoIntent.SaveWithoutAlbum -> {
                     if (state is SharedPhotoState.Loaded && state.showSaveOptions) {
-                        savePhoto(state, folderId = null, reduce, postSideEffect)
+                        savePhoto(state, album = null, reduce, postSideEffect)
                     }
                 }
                 SharedPhotoIntent.ChooseAlbum -> {
@@ -60,7 +61,7 @@ class SharedPhotoViewModel @Inject constructor(
                 }
                 is SharedPhotoIntent.SaveInAlbum -> {
                     if (state is SharedPhotoState.Loaded && state.albumSelectionId == intent.requestId) {
-                        savePhoto(state, intent.folderId, reduce, postSideEffect)
+                        savePhoto(state, intent.album, reduce, postSideEffect)
                     }
                 }
                 SharedPhotoIntent.Retry -> loadPhoto(token, reduce)
@@ -73,8 +74,8 @@ class SharedPhotoViewModel @Inject constructor(
         store.onIntent(SharedPhotoIntent.OpenLink(token, refresh))
     }
 
-    fun saveInAlbum(requestId: String, folderId: Long) {
-        store.onIntent(SharedPhotoIntent.SaveInAlbum(requestId, folderId))
+    fun saveInAlbum(requestId: String, album: AlbumPreview) {
+        store.onIntent(SharedPhotoIntent.SaveInAlbum(requestId, album))
     }
 
     private fun loadPhoto(token: String?, reduce: (SharedPhotoState.() -> SharedPhotoState) -> Unit) {
@@ -100,7 +101,7 @@ class SharedPhotoViewModel @Inject constructor(
 
     private fun savePhoto(
         state: SharedPhotoState.Loaded,
-        folderId: Long?,
+        album: AlbumPreview?,
         reduce: (SharedPhotoState.() -> SharedPhotoState) -> Unit,
         postSideEffect: (SharedPhotoEffect) -> Unit,
     ) {
@@ -110,7 +111,7 @@ class SharedPhotoViewModel @Inject constructor(
 
         viewModelScope.launch {
             val result = try {
-                photoRepository.saveSharedPhoto(currentToken, folderId)
+                photoRepository.saveSharedPhoto(currentToken, album?.id)
             } finally {
                 savingTokens.remove(currentToken)
             }
@@ -123,7 +124,13 @@ class SharedPhotoViewModel @Inject constructor(
                 reduce { SharedPhotoState.Unavailable }
             } else {
                 reduce { current.copy(isSaving = false, isSaved = result.isSuccess) }
-                postSideEffect(SharedPhotoEffect.NotifySaveResult(current.photo, result.isSuccess))
+                postSideEffect(
+                    SharedPhotoEffect.NotifySaveResult(
+                        photo = current.photo,
+                        saved = result.isSuccess,
+                        savedAlbum = album.takeIf { result.isSuccess },
+                    ),
+                )
             }
         }
     }

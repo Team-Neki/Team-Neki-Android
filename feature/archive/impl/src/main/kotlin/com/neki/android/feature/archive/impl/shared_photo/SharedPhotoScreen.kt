@@ -47,6 +47,7 @@ import com.neki.android.core.designsystem.button.NekiTextButton
 import com.neki.android.core.designsystem.dialog.SingleButtonAlertDialog
 import com.neki.android.core.designsystem.topbar.BackTitleTopBar
 import com.neki.android.core.designsystem.ui.theme.NekiTheme
+import com.neki.android.core.model.AlbumPreview
 import com.neki.android.core.ui.component.AlbumUploadOption
 import com.neki.android.core.ui.component.LoadingIndicator
 import com.neki.android.core.ui.component.SelectWithAlbumDialog
@@ -65,6 +66,7 @@ fun SharedPhotoRoute(
     viewModel: SharedPhotoViewModel,
     isLoggedIn: Boolean,
     navigateBack: () -> Unit,
+    navigateToSavedAlbum: (AlbumPreview) -> Unit,
     navigateToLogin: () -> Unit,
     navigateToSelectAlbum: (String) -> Unit,
     prepareHome: () -> Unit,
@@ -94,6 +96,7 @@ fun SharedPhotoRoute(
                 val current = viewModel.store.uiState.value
                 if (current is SharedPhotoState.Loaded && current.photo === effect.photo) {
                     val message = if (effect.saved) R.string.shared_photo_saved else R.string.shared_photo_save_failed
+                    effect.savedAlbum?.let(navigateToSavedAlbum)
                     toast.showToast(context.getString(message))
                 }
             }

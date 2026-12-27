@@ -26,6 +26,7 @@ import com.neki.android.app.main.MainViewModel
 import com.neki.android.core.dataapi.auth.AuthEvent
 import com.neki.android.core.dataapi.auth.AuthEventManager
 import com.neki.android.core.designsystem.ui.theme.NekiTheme
+import com.neki.android.core.model.AlbumPreview
 import com.neki.android.core.navigation.auth.AuthNavigator
 import com.neki.android.core.navigation.auth.toEntries
 import com.neki.android.core.navigation.main.EntryProviderInstaller
@@ -39,6 +40,7 @@ import com.neki.android.core.navigation.root.RootNavigationState
 import com.neki.android.core.navigation.root.RootNavigator
 import com.neki.android.core.ui.compose.collectWithLifecycle
 import com.neki.android.feature.archive.api.PhotoUploadedResult
+import com.neki.android.feature.archive.api.navigateToAlbumDetail
 import com.neki.android.feature.archive.impl.shared_photo.SharedPhotoRoute
 import com.neki.android.feature.archive.impl.shared_photo.SharedPhotoViewModel
 import com.neki.android.feature.auth.api.AuthNavKey
@@ -153,7 +155,7 @@ class MainActivity : ComponentActivity() {
 
                     ResultEffect<SharedPhotoAlbumSelectedResult>(resultBus) { result ->
                         if (rootNavigationState.currentRootKey == RootNavKey.Main) {
-                            sharedPhotoViewModel.saveInAlbum(result.requestId, result.folderId)
+                            sharedPhotoViewModel.saveInAlbum(result.requestId, result.album)
                         }
                     }
 
@@ -163,7 +165,8 @@ class MainActivity : ComponentActivity() {
                         SharedPhotoRoute(
                             viewModel = sharedPhotoViewModel,
                             isLoggedIn = isLoggedIn,
-                            navigateBack = ::returnToHome,
+                            navigateBack = { closeSharedPhoto() },
+                            navigateToSavedAlbum = ::closeSharedPhoto,
                             navigateToLogin = { isSigningInForSharedPhoto = true },
                             navigateToSelectAlbum = { requestId ->
                                 prepareHome()
@@ -229,7 +232,7 @@ class MainActivity : ComponentActivity() {
         }
         val uriStrings = intent.extractShareUriStrings()
         if (uriStrings.isNotEmpty()) {
-            if (sharedPhotoRequest != null) returnToHome()
+            if (sharedPhotoRequest != null) closeSharedPhoto()
             pendingShareUriStrings = uriStrings
         }
     }
@@ -265,11 +268,14 @@ class MainActivity : ComponentActivity() {
         sharedPhotoRequest = SharedPhotoRequest(token)
     }
 
-    private fun returnToHome() {
+    private fun closeSharedPhoto(savedAlbum: AlbumPreview? = null) {
         sharedPhotoViewModel.openLink(null)
         isSigningInForSharedPhoto = false
         sharedPhotoRequest = null
         prepareHome()
+        if (savedAlbum != null && rootNavigationState.currentRootKey == RootNavKey.Main) {
+            mainNavigator.navigateToAlbumDetail(id = savedAlbum.id, title = savedAlbum.title)
+        }
     }
 
     private fun prepareHome() {
