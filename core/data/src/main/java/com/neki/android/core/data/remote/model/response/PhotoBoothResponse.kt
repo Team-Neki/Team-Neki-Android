@@ -16,7 +16,7 @@ data class PhotoBoothResponse(
         @SerialName("address") val address: String,
         @SerialName("longitude") val longitude: Double,
         @SerialName("latitude") val latitude: Double,
-        @SerialName("distance") val distance: Int = 0,
+        @SerialName("distance") val distance: Int? = null,
         @SerialName("favorite") val favorite: Boolean = false,
     ) {
         internal fun toModel(): PhotoBooth = PhotoBooth(
@@ -26,7 +26,7 @@ data class PhotoBoothResponse(
             address = address,
             longitude = longitude,
             latitude = latitude,
-            distance = distance,
+            distance = distance ?: 0,
             favorite = favorite,
         )
     }

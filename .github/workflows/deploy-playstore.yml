@@ -1,106 +1,128 @@
-name: Deploy Play Store
+name: Deploy Play Store Production
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_pr:
+        description: 'main에 머지된 릴리즈 PR 번호'
+        required: true
+        type: string
+      mode:
+        description: '프로덕션 제출 방식'
+        required: true
+        type: choice
+        default: promote
+        options:
+          - promote
+          - direct
+      version_code:
+        description: 'promote: QA를 통과한 Play versionCode'
+        type: string
+      skip_reason:
+        description: 'direct: 내부 QA를 생략하는 사유'
+        type: string
 
 permissions:
-  contents: write
-
-# 진행 중인 배포가 중단되지 않도록 cancel-in-progress: false
-concurrency:
-  group: deploy-playstore-${{ github.ref }}
-  cancel-in-progress: false
-
-env:
-  GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false"
+  contents: read
+  pull-requests: read
 
 jobs:
-  deploy-playstore:
+  prepare:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
-
+    outputs:
+      sha: ${{ steps.release.outputs.sha }}
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          token: ${{ secrets.DEPLOY_GITHUB_TOKEN }}
-
-      - name: Verify tag points to main HEAD
+      - name: Resolve merged release PR
+        id: release
         env:
-          TAG_NAME: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PR: ${{ inputs.release_pr }}
+          RELEASE_MODE: ${{ inputs.mode }}
         run: |
-          # actions/checkout은 트리거된 태그만 가져오므로, create_github_release가
-          # 직전 태그를 정확히 찾을 수 있도록 전체 태그를 명시적으로 fetch한다.
-          git fetch origin --tags --force
-          git fetch origin main --depth=1
-          MAIN_SHA=$(git rev-parse origin/main)
-          TAG_SHA=$(git rev-parse "${TAG_NAME}^{commit}")
-          echo "main HEAD  = $MAIN_SHA"
-          echo "tag commit = $TAG_SHA"
-          if [ "$MAIN_SHA" != "$TAG_SHA" ]; then
-            echo "::error::태그 ${TAG_NAME} 는 origin/main HEAD($MAIN_SHA)를 가리키지 않습니다 (실제: $TAG_SHA). main 브랜치의 최신 커밋에만 릴리즈 태그를 붙이세요."
-            exit 1
-          fi
-
-      - name: Extract version name from tag
-        id: version
+          [[ "$RELEASE_PR" =~ ^[1-9][0-9]*$ ]] || { echo '::error::Enter a numeric release PR number.'; exit 1; }
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$RELEASE_PR")
+          sha=$(jq -er --arg repo "$GITHUB_REPOSITORY" --arg mode "$RELEASE_MODE" '
+            select(.merged and .base.ref == "main" and .head.repo.full_name == $repo)
+            | select($mode == "direct" or any(.labels[]; .name == "release"))
+            | .merge_commit_sha | select(test("^[0-9a-f]{40}$"))
+          ' <<< "$pr") || { echo '::error::Expected a merged main PR from this repository. Promotion requires the release label.'; exit 1; }
+          title=$(jq -er '.title | select(test("[\r\n]") | not)' <<< "$pr")
+          printf 'sha=%s\ntitle=%s\n' "$sha" "$title" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.sha }}
+          fetch-depth: 0
+      - name: Validate release and requested submission
+        env:
+          RELEASE_PR_TITLE: ${{ steps.release.outputs.title }}
+          RELEASE_MODE: ${{ inputs.mode }}
+          RELEASE_VERSION_CODE: ${{ inputs.version_code }}
+          RELEASE_SKIP_REASON: ${{ inputs.skip_reason }}
         run: |
-          VERSION_NAME="${GITHUB_REF_NAME#v}"
-          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          git rev-parse --verify HEAD^2 >/dev/null || { echo '::error::The release PR must use a merge commit.'; exit 1; }
+          export RELEASE_BASE_SHA
+          RELEASE_BASE_SHA=$(git rev-parse HEAD^1)
+          ruby fastlane/release_cli.rb validate
+          ruby fastlane/release_cli.rb validate-submission
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+  ci:
+    needs: prepare
+    uses: ./.github/workflows/android-ci.yml
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+    secrets: inherit
+
+  deploy:
+    needs: [prepare, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    concurrency:
+      group: playstore-upload
+      queue: max
+    env:
+      GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false'
+      RELEASE_SHA: ${{ needs.prepare.outputs.sha }}
+      RELEASE_MODE: ${{ inputs.mode }}
+      RELEASE_VERSION_CODE: ${{ inputs.version_code }}
+      RELEASE_SKIP_REASON: ${{ inputs.skip_reason }}
+      GH_TOKEN: ${{ github.token }}
+      PLAY_STORE_JSON_KEY_PATH: /tmp/play-store-key.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
         with:
           java-version: '21'
-          distribution: 'temurin'
+          distribution: temurin
           cache: gradle
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
-
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+      - uses: android-actions/setup-android@v4
+      - uses: ruby/setup-ruby@v1
         with:
           ruby-version: '3.3'
           bundler-cache: true
-
-      - name: Cache Gradle packages
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'build-logic/**/*.kt') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
-
-      - name: Generate local.properties
-        run: echo '${{ secrets.LOCAL_PROPERTIES }}' >> ./local.properties
-
-      - name: Restore release keystore
-        run: echo '${{ secrets.RELEASE_KEYSTORE_BASE64 }}' | base64 -d > ./neki_key_store.jks
-
-      - name: Generate google-services.json (debug)
-        run: echo '${{ secrets.GOOGLE_SERVICES_DEBUG }}' > ./app/src/debug/google-services.json
-
-      - name: Generate google-services.json (release)
-        run: |
-          mkdir -p ./app/src/release
-          echo '${{ secrets.GOOGLE_SERVICES_RELEASE }}' > ./app/src/release/google-services.json
-
-      - name: Generate network_security_config.xml
-        run: echo '${{ secrets.NETWORK_SECURITY_CONFIG }}' > ./app/src/main/res/xml/network_security_config.xml
-
-      - name: Write Play Store service account key
-        run: echo '${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON_KEY }}' > /tmp/play-store-key.json
-
-      - name: Run Fastlane deploy
+      - name: Restore build credentials
         env:
-          PLAY_STORE_JSON_KEY_PATH: /tmp/play-store-key.json
-          FASTLANE_VERSION_NAME:    ${{ steps.version.outputs.version_name }}
-          GITHUB_REF_NAME:          ${{ github.ref_name }}
-          GITHUB_REPOSITORY:        ${{ github.repository }}
-          GH_TOKEN:                 ${{ github.token }}
-        run: bundle exec fastlane deploy
+          LOCAL_PROPERTIES: ${{ secrets.LOCAL_PROPERTIES }}
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_DEBUG: ${{ secrets.GOOGLE_SERVICES_DEBUG }}
+          GOOGLE_SERVICES_RELEASE: ${{ secrets.GOOGLE_SERVICES_RELEASE }}
+          NETWORK_SECURITY_CONFIG: ${{ secrets.NETWORK_SECURITY_CONFIG }}
+          PLAY_STORE_KEY: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON_KEY }}
+        run: |
+          printf '%s' "$LOCAL_PROPERTIES" > local.properties
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > neki_key_store.jks
+          printf '%s' "$GOOGLE_SERVICES_DEBUG" > app/src/debug/google-services.json
+          mkdir -p app/src/release
+          printf '%s' "$GOOGLE_SERVICES_RELEASE" > app/src/release/google-services.json
+          printf '%s' "$NETWORK_SECURITY_CONFIG" > app/src/main/res/xml/network_security_config.xml
+          printf '%s' "$PLAY_STORE_KEY" > "$PLAY_STORE_JSON_KEY_PATH"
+      - name: Submit production and create release tag
+        run: bundle exec fastlane deploy_production
+      - name: Remove restored credentials
+        if: always()
+        run: rm -f "$PLAY_STORE_JSON_KEY_PATH" neki_key_store.jks

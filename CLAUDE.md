@@ -9,6 +9,8 @@
 - PR 생성 전 리뷰는 `.claude/agents/reviewer.md`를 따른다.
 - 문서 변경도 같은 harness 기준으로 검토한다.
 - harness 자체(skill, agent, `AGENTS.md`, `docs/discussions.md`) 수정은 `.claude/skills/maintaining-harness/SKILL.md`를 따른다.
+- 별도 트랙 지정 없이 "배포"라고 하면 Play Store 프로덕션 배포를 뜻한다. Firebase 개발 테스트는 요청받았을 때 수동 실행한다.
+- `release` 라벨이 있는 `main` 대상 PR을 머지하면 Play 내부테스트에 자동 배포한다. 프로덕션은 별도 수동 워크플로를 실행해 QA를 통과한 versionCode를 승격하거나, 사유를 남겨 직접 제출한다. 태그와 GitHub Release는 Play 제출 확인 후 생성한다.
 
 ## Skill Routing
 
@@ -23,7 +25,7 @@
 - 새 화면 skeleton: `.claude/skills/creating-feature-screen/SKILL.md`
 - 기존 화면 기능 추가/수정: `.claude/skills/changing-feature-behavior/SKILL.md`
 - Amplitude Analytics: `.claude/skills/implementing-analytics/SKILL.md`
-- Play Store 내부테스트 배포: `.claude/skills/deploying-playstore-internal/SKILL.md`
+- Play Store 내부테스트·프로덕션 배포와 상태 확인: `.claude/skills/deploying-playstore-internal/SKILL.md`
 - Firebase App Distribution 배포: `.claude/skills/deploying-firebase/SKILL.md`
 
 ## Agents

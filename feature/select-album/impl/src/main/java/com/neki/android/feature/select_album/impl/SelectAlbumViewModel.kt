@@ -14,6 +14,7 @@ import com.neki.android.core.model.AlbumPreview
 import com.neki.android.core.ui.MviIntentStore
 import com.neki.android.core.ui.mviIntentStore
 import com.neki.android.feature.select_album.api.SelectAlbumAction
+import com.neki.android.feature.select_album.api.SharedPhotoAlbumSelectedResult
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
@@ -45,7 +46,7 @@ class SelectAlbumViewModel @AssistedInject constructor(
     }
 
     private val photoCount: Int = when (action) {
-        is SelectAlbumAction.UploadFromQR -> 1
+        is SelectAlbumAction.UploadFromQR, is SelectAlbumAction.PickForSharedPhoto -> 1
         is SelectAlbumAction.UploadFromGallery -> action.imageUriStrings.size
         is SelectAlbumAction.MovePhotos -> action.photoIds.size
         is SelectAlbumAction.CopyPhotos -> action.photoIds.size
@@ -76,8 +77,9 @@ class SelectAlbumViewModel @AssistedInject constructor(
             -> handleBack(state, postSideEffect)
 
             SelectAlbumIntent.ClickConfirmButton -> {
-                val albums = state.selectedAlbums
-                performAction(albums, reduce, postSideEffect)
+                if (state.isConfirmEnabled) {
+                    performAction(state.selectedAlbums, reduce, postSideEffect)
+                }
             }
 
             is SelectAlbumIntent.ClickAlbumItem -> handleAlbumClick(intent.album, state, reduce)
@@ -112,6 +114,13 @@ class SelectAlbumViewModel @AssistedInject constructor(
 
             val targetFolderIds = albums.map { it.id }
             val result = when (action) {
+                is SelectAlbumAction.PickForSharedPhoto -> {
+                    val selection = SharedPhotoAlbumSelectedResult(action.requestId, albums.first().id)
+                    if (store.uiState.value.hasCreatedAlbum) postSideEffect(SelectAlbumSideEffect.SendAlbumCreatedResult)
+                    postSideEffect(SelectAlbumSideEffect.SendSharedPhotoAlbumResult(selection))
+                    return@launch
+                }
+
                 is SelectAlbumAction.UploadFromQR -> {
                     uploadSinglePhotoUseCase(imageUrl = action.imageUrl, folderId = albums.first().id)
                 }
@@ -142,6 +151,7 @@ class SelectAlbumViewModel @AssistedInject constructor(
             result.onSuccess {
                 reduce { copy(isUploading = false) }
                 when (action) {
+                    is SelectAlbumAction.PickForSharedPhoto -> Unit
                     is SelectAlbumAction.UploadFromQR, is SelectAlbumAction.UploadFromGallery -> {
                         analyticsLogger.log(
                             ArchiveAnalyticsEvent.PhotoUpload(

@@ -1,12 +1,11 @@
-package com.neki.android.app.main.component
+package com.neki.android.core.ui.component
 
 import androidx.compose.runtime.Composable
 import com.neki.android.core.designsystem.ComponentPreview
 import com.neki.android.core.designsystem.ui.theme.NekiTheme
-import com.neki.android.core.ui.component.SelectDialog
 import kotlinx.collections.immutable.toImmutableList
 
-internal enum class AlbumUploadOption(val label: String) {
+enum class AlbumUploadOption(val label: String) {
     WITHOUT_ALBUM("앨범 없이 업로드하기"),
     WITH_ALBUM("앨범 선택 후 업로드하기"),
     ;
@@ -15,7 +14,7 @@ internal enum class AlbumUploadOption(val label: String) {
 }
 
 @Composable
-internal fun SelectWithAlbumDialog(
+fun SelectWithAlbumDialog(
     onDismissRequest: () -> Unit = {},
     onSelect: (AlbumUploadOption) -> Unit = {},
 ) {

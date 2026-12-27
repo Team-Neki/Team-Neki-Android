@@ -5,7 +5,7 @@ description: Use when deploying to Firebase App Distribution in this repository,
 
 # Deploying Firebase App Distribution
 
-이 레포에서 Firebase App Distribution 배포는 GitHub Actions에서 `.github/workflows/deploy-firebase.yml`을 `workflow_dispatch`로 수동 실행하는 방식이다. `fastlane deploy_qa` (`firebase_distribute` lane)가 debug APK를 빌드해 "네키들" 테스터 그룹에 배포한다.
+이 레포에서 Firebase App Distribution 배포는 GitHub Actions에서 `.github/workflows/deploy-firebase.yml`을 `workflow_dispatch`로 수동 실행하는 방식이다. `fastlane deploy_qa` (`firebase_distribute` lane)가 debug APK를 빌드해 "네키들" 테스터 그룹에 배포한다. 팀원이 개발 테스트 설치본을 요청하면 실행한다.
 
 ## 사전 확인
 
@@ -24,7 +24,7 @@ gh workflow run deploy-firebase.yml --repo Team-Neki/Team-Neki-Android -f ref=<�
 
 ```bash
 gh run list --repo Team-Neki/Team-Neki-Android --workflow=deploy-firebase.yml --limit 1
-gh run view <run-id> --repo Team-Neki/Team-Neki-Android
+gh run watch <run-id> --exit-status --repo Team-Neki/Team-Neki-Android
 ```
 
 3. 실패 시 `gh run view <run-id> --log-failed`로 원인을 파악한다.

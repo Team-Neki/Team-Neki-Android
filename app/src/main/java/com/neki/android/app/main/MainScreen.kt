@@ -31,8 +31,8 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.NavDisplay
 import com.neki.android.app.main.component.AddPhotoMenu
-import com.neki.android.app.main.component.AlbumUploadOption
-import com.neki.android.app.main.component.SelectWithAlbumDialog
+import com.neki.android.core.ui.component.AlbumUploadOption
+import com.neki.android.core.ui.component.SelectWithAlbumDialog
 import com.neki.android.app.main.navigation.MapSearchSceneStrategy
 import com.neki.android.app.ui.BottomNavigationBar
 import com.neki.android.core.navigation.result.LocalResultEventBus

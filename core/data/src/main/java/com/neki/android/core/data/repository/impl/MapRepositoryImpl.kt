@@ -5,12 +5,12 @@ import androidx.paging.PagingConfig
 import com.neki.android.core.data.paging.SearchPagingSource
 import com.neki.android.core.data.remote.api.MapService
 import com.neki.android.core.data.remote.model.request.BrandOrderChangeRequest
-import com.neki.android.core.data.remote.model.request.Coordinate
 import com.neki.android.core.data.remote.model.request.PhotoBoothPointRequest
 import com.neki.android.core.data.remote.model.request.PhotoBoothPolygonRequest
 import com.neki.android.core.data.remote.model.request.UpdateFavoriteRequest
 import com.neki.android.core.data.remote.model.request.SearchLocationRequest
 import com.neki.android.core.data.remote.model.request.SearchRequest
+import com.neki.android.core.data.remote.model.request.toCoordinate
 import com.neki.android.core.data.remote.model.request.toRequest
 import com.neki.android.core.data.remote.model.response.toModels
 import com.neki.android.core.data.util.runSuspendCatching
@@ -51,13 +51,13 @@ class MapRepositoryImpl @Inject constructor(
     override suspend fun getPhotoBoothsByPolygon(
         coordinates: List<Pair<Double, Double>>,
         brandIds: List<Long>,
+        userLocation: Pair<Double, Double>?,
     ): Result<List<PhotoBooth>> = runSuspendCatching {
         mapService.getPhotoBoothsByPolygon(
             request = PhotoBoothPolygonRequest(
-                coordinates = coordinates.map { (longitude, latitude) ->
-                    Coordinate(longitude = longitude, latitude = latitude)
-                },
+                coordinates = coordinates.map { it.toCoordinate() },
                 brandIds = brandIds,
+                userLocation = userLocation?.toCoordinate(),
             ),
         ).data.toModels()
     }

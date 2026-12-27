@@ -841,12 +841,18 @@ class MapViewModel @Inject constructor(
             mapBounds.northWest.longitude to mapBounds.northWest.latitude,
         )
 
+        // 위치 권한이 있고 현재 위치를 알 때만 보낸다
+        val userLocation = state.currentLocLatLng
+            .takeIf { LocationPermissionManager.isGrantedLocationPermission(context) }
+            ?.let { it.longitude to it.latitude }
+
         mapSearchJob = viewModelScope.launch {
             reduce { copy(isLoading = true) }
 
             mapRepository.getPhotoBoothsByPolygon(
                 coordinates = coordinates,
                 brandIds = emptyList(),
+                userLocation = userLocation,
             ).onSuccess { photoBooths ->
                 polygonMarkerIds = photoBooths.map { it.id }.toSet()
                 reduce {

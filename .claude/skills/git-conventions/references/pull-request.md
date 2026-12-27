@@ -101,13 +101,14 @@
 - 지도 하단 패널 로직 분리는 별도 이슈에서 진행할 예정입니다.
 ```
 
-## Release PR
+## 머지 방식과 릴리즈 PR
 
-- 릴리즈 PR은 제목을 `[release] v<version>`으로 쓰고, 본문은 템플릿 하단 주석의 Release 양식을 사용한다.
-- head는 `develop`, base는 `main`이다. release 브랜치를 만들지 않는다. 그 외 PR은 base가 `develop`이다.
-- PR 전에 `build-logic/src/main/java/com/neki/android/buildlogic/const/BuildConst.kt`의 `VERSION_NAME`을 올린 커밋 `[chore] 앱 기본 버전명을 <version>으로 업데이트`를 develop에 바로 push한다.
-- 머지는 merge commit으로 한다. squash·rebase 머지는 develop과 main 히스토리를 갈라지게 한다.
-- develop에 아직 출시하면 안 되는 변경이 섞여 있으면 예외로 `main`에서 `release/<version>`을 만들어 PR한다.
+- 기능·일반 작업 PR은 `develop`을 대상으로 Squash and merge로 합친다.
+- 정기 릴리즈는 `develop → main` PR로 만들고 Create a merge commit으로 머지한다. `develop`에 이번에 출시하지 않을 변경이 있으면 출시할 코드에서 `release/<version>` 브랜치를 따서 `main`을 대상으로 한다.
+- 릴리즈 PR 제목은 `[release] v<version>`으로 쓰고 앱 버전과 `release-notes/<version>/ko-KR.txt`를 맞춘다. 출시 노트는 1~500자다.
+- 일반 릴리즈와 내부 QA 수정 PR에 `release` 라벨을 붙인다. `main` 머지가 Play 내부테스트 배포를 시작한다. QA에서 수정이 필요하면 수정한 PR을 다시 `main`에 머지한다. 아직 제출 태그가 없는 버전은 같은 앱 버전으로 다시 빌드할 수 있다.
+- 프로덕션은 QA 통과 versionCode를 지정해 별도로 수동 제출한다. 직접 제출할 핫픽스 PR에도 릴리즈 제목과 노트를 작성하고 머지 커밋을 사용한다. 내부테스트 업로드도 생략하려면 `release` 라벨을 붙이지 않고, 수동 제출에서 생략 사유를 적는다. 구체적 실행은 [Play Store 배포 스킬](../../deploying-playstore-internal/SKILL.md)을 따른다.
+- 운영 핫픽스나 QA 수정이 `main`에만 들어갔다면 `develop`에도 반영한다. `develop`이 `main`의 조상이고 직접 푸시할 수 있으면 fast-forward한다. 두 브랜치에 각각 커밋이 있거나 PR이 필요하면 `main → develop` PR을 열어 Create a merge commit으로 합친다. 이미 `develop`에 있는 수정은 다시 가져올 필요가 없다.
 
 ## 생성
 
