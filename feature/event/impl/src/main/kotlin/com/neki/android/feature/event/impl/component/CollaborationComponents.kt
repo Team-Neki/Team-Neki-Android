@@ -124,7 +124,7 @@ internal fun CollaborationCard(
         Text(
             text = item.period(compact = compact),
             modifier = Modifier.padding(top = 2.dp),
-            color = NekiTheme.colorScheme.gray400,
+            color = NekiTheme.colorScheme.gray300,
             style = NekiTheme.typography.caption12Medium,
         )
     }
@@ -181,7 +181,7 @@ internal fun CollaborationBrandChip(
         }
         Text(
             text = brand?.name ?: "전체",
-            style = NekiTheme.typography.body14Medium,
+            style = if (outlined) NekiTheme.typography.body14Medium else NekiTheme.typography.body14SemiBold,
             color = foreground,
         )
     }

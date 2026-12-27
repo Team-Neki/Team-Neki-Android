@@ -1,5 +1,6 @@
 package com.neki.android.feature.event.impl.home
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,10 +10,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -81,6 +81,7 @@ internal fun CollaborationHomeRoute(
     CollaborationRequestDialog(*state.metadataErrors.toTypedArray(), collaborations.loadState.requestError())
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun CollaborationHomeScreen(
     state: CollaborationHomeState,
@@ -119,22 +120,11 @@ internal fun CollaborationHomeScreen(
                         }
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("전체 콜라보 소식", style = NekiTheme.typography.title20Bold, color = NekiTheme.colorScheme.gray900)
-                        Row(
-                            modifier = Modifier.clickable(role = Role.Button) { onIntent(CollaborationHomeIntent.SeeAll) }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("더보기", style = NekiTheme.typography.body14Medium, color = NekiTheme.colorScheme.gray500)
-                            CollaborationIcon(DesignR.drawable.icon_arrow_right, Modifier.size(20.dp), NekiTheme.colorScheme.gray500)
-                        }
-                    }
+                stickyHeader {
+                    CollaborationNewsHeader(
+                        onSeeAll = { onIntent(CollaborationHomeIntent.SeeAll) },
+                        modifier = Modifier.requiredWidth(screenWidth),
+                    )
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     CollaborationBrandRow(state, onIntent)
@@ -146,6 +136,26 @@ internal fun CollaborationHomeScreen(
                     showDaysToEnd = true,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun CollaborationNewsHeader(onSeeAll: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = NekiTheme.colorScheme
+    Row(
+        modifier = modifier.background(colors.white).padding(start = 20.dp, top = 8.dp, end = 20.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("전체 콜라보 소식", style = NekiTheme.typography.title18Bold, color = colors.gray900)
+        Row(
+            modifier = Modifier.clickable(role = Role.Button, onClick = onSeeAll).padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text("더보기", style = NekiTheme.typography.body14SemiBold, color = colors.gray500)
+            CollaborationIcon(DesignR.drawable.icon_arrow_right, Modifier.size(16.dp), colors.gray500)
         }
     }
 }
@@ -195,7 +205,7 @@ private fun CollaborationHomeHeader(onNotifications: () -> Unit) {
         title = {
             Text(
                 text = "콜라보",
-                style = NekiTheme.typography.title20Bold,
+                style = NekiTheme.typography.title20SemiBold,
                 color = NekiTheme.colorScheme.gray900,
             )
         },
