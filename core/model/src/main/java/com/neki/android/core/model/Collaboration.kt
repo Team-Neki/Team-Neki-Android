@@ -26,14 +26,11 @@ data class CollaborationSummary(
     val startDate: LocalDate?,
     val endDate: LocalDate?,
     val status: CollaborationStatus,
-    val serverIsNew: Boolean? = null,
+    val isNew: Boolean = false,
 ) {
     fun daysUntilEnd(today: LocalDate): Long? = endDate?.let { ChronoUnit.DAYS.between(today, it) }
 
     fun daysUntilStart(today: LocalDate): Long? = startDate?.let { ChronoUnit.DAYS.between(today, it) }
-
-    fun isNew(today: LocalDate): Boolean = status == CollaborationStatus.ONGOING &&
-        (serverIsNew ?: (startDate?.let { ChronoUnit.DAYS.between(it, today) in 0..7 } == true))
 }
 
 data class CollaborationDetail(

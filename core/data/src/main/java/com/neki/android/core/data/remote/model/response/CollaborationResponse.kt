@@ -18,6 +18,9 @@ internal data class CollaborationsResponse(
 )
 
 @Serializable
+internal data class CollaborationBannersResponse(val collaborations: List<CollaborationInfo>)
+
+@Serializable
 internal data class CollaborationInfo(
     val collaborationId: Long,
     val collaborationImageUrl: String,
@@ -39,7 +42,7 @@ internal data class CollaborationInfo(
             startDate = startDate.toCollaborationDate(),
             endDate = endDate.toCollaborationDate(),
             status = status.model,
-            serverIsNew = isNew,
+            isNew = isNew,
         )
 }
 

@@ -79,7 +79,7 @@ internal fun CollaborationCard(
             showDaysToEnd -> "${daysToEnd}일 뒤 종료"
             else -> "마감 D-$daysToEnd"
         }
-        item.isNew(today) -> "NEW"
+        item.isNew -> "NEW"
         else -> null
     }
     val shape = RoundedCornerShape(4.dp)

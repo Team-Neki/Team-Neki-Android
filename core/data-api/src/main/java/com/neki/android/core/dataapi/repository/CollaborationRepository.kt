@@ -13,7 +13,7 @@ interface CollaborationRepository {
 
     suspend fun filters(statuses: Set<CollaborationStatus>): Result<CollaborationFilters>
 
-    suspend fun bannerCandidates(): Result<List<CollaborationSummary>>
+    suspend fun banners(): Result<List<CollaborationSummary>>
 
     suspend fun detail(id: Long): Result<CollaborationDetail?>
 }

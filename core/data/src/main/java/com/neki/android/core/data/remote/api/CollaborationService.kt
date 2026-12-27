@@ -6,6 +6,7 @@ import com.neki.android.core.data.remote.model.request.CollaborationFilterGroupR
 import com.neki.android.core.data.remote.model.request.CollaborationsRequest
 import com.neki.android.core.data.remote.model.response.BasicNullableResponse
 import com.neki.android.core.data.remote.model.response.BasicResponse
+import com.neki.android.core.data.remote.model.response.CollaborationBannersResponse
 import com.neki.android.core.data.remote.model.response.CollaborationDetailResponse
 import com.neki.android.core.data.remote.model.response.CollaborationFiltersResponse
 import com.neki.android.core.data.remote.model.response.CollaborationsResponse
@@ -34,6 +35,10 @@ internal class CollaborationService @Inject constructor(private val client: Http
                 setBody(CollaborationFilterRequest(filterGroup))
             }.body<BasicResponse<CollaborationFiltersResponse>>().data
         }
+
+    suspend fun banners(): CollaborationBannersResponse = translateClientError {
+        client.get("$COLLABORATIONS_PATH/banners").body<BasicResponse<CollaborationBannersResponse>>().data
+    }
 
     suspend fun detail(id: Long): CollaborationDetailResponse? = translateClientError(onNotFound = { null }) {
         client.get("$COLLABORATIONS_PATH/$id").body<BasicResponse<CollaborationDetailResponse>>().data

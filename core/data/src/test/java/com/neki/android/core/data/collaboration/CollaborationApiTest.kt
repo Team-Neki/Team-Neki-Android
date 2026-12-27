@@ -101,7 +101,7 @@ class CollaborationApiTest {
     }
 
     @Test
-    fun filterIgnoresZeroCountsAndMatchesBrandImagesInMapOrder() = runBlocking {
+    fun filterKeepsServerOrderAndZeroCountBrandsWithLogoFallback() = runBlocking {
         mockClient { request ->
             when (request.url.encodedPath) {
                 "/api/photo-booths/brand" -> respondJson(success("""
@@ -135,8 +135,8 @@ class CollaborationApiTest {
             }
         }.use { client ->
             val filters = repository(client).filters(openCollaborationStatuses).getOrThrow()
-            assertEquals(listOf(11L, 10L), filters.brands.map { it.id })
-            assertEquals(listOf("logo11", null), filters.brands.map { it.imageUrl })
+            assertEquals(listOf(10L, 11L, 12L), filters.brands.map { it.id })
+            assertEquals(listOf(null, "logo11", null), filters.brands.map { it.imageUrl })
             assertEquals(4, filters.statusCounts[CollaborationStatus.ONGOING])
             assertEquals(0, filters.statusCounts[CollaborationStatus.ENDED])
         }
@@ -205,25 +205,25 @@ class CollaborationApiTest {
     }
 
     @Test
-    fun carouselContinuesAcrossPagesOfNewOngoingItems() = runBlocking {
-        val requested = mutableListOf<Int>()
+    fun bannersUseDedicatedEndpointAndPreserveServerOrder() = runBlocking {
         mockClient { request ->
-            val body = request.jsonBody()
-            val page = body.getValue("page").jsonPrimitive.int
-            requested += page
-            val statuses = body.getValue("filterGroup").jsonObject.getValue("statusFilter").jsonObject
-            assertEquals("""[{"type":"ONGOING"}]""", statuses.getValue("statuses").toString())
-            val rows = when (page) {
-                0 -> listItem(1, isNew = true, logo = "logo")
-                1 -> listItem(2, isNew = true, logo = "logo")
-                2 -> listItem(3, isNew = true, logo = "logo") + "," + listItem(4, isNew = false, logo = "logo")
-                else -> error("Fetched older items after banner candidates were complete")
-            }
-            respondJson(success("""{"collaborations":[$rows],"hasNext":true}"""))
+            assertEquals(HttpMethod.Get, request.method)
+            assertEquals("/api/v1/collaborations/banners", request.url.encodedPath)
+            val rows = listOf(listItem(24, logo = "logo"), listItem(12, isNew = true, logo = "logo"))
+            respondJson(success("""{"collaborations":[${rows.joinToString(",")}]}"""))
         }.use { client ->
-            val candidates = repository(client).bannerCandidates().getOrThrow()
-            assertEquals(listOf(0, 1, 2), requested)
-            assertEquals(listOf(1L, 2L, 3L), candidates.filter { it.serverIsNew == true }.map { it.id })
+            val banners = repository(client).banners().getOrThrow()
+            assertEquals(listOf(24L, 12L), banners.map { it.id })
+            assertEquals(listOf(false, true), banners.map { it.isNew })
+        }
+    }
+
+    @Test
+    fun bannersAllowAnEmptyServerResponse() = runBlocking {
+        mockClient {
+            respondJson(success("""{"collaborations":[]}"""))
+        }.use { client ->
+            assertTrue(repository(client).banners().getOrThrow().isEmpty())
         }
     }
 

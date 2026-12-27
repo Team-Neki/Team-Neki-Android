@@ -8,7 +8,6 @@ import com.neki.android.core.ui.mviIntentStore
 import com.neki.android.core.model.CollaborationQuery
 import com.neki.android.core.dataapi.repository.CollaborationRepository
 import com.neki.android.core.model.openCollaborationStatuses
-import com.neki.android.feature.event.impl.data.selectCollaborationBanners
 import com.neki.android.feature.event.impl.data.toggleSelection
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -18,7 +17,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import javax.inject.Inject
 
 @HiltViewModel
@@ -63,13 +61,13 @@ internal class CollaborationHomeViewModel @Inject constructor(
         reduce { copy(isLoadingBanners = true, metadataErrors = emptyList()) }
         metadataJob = viewModelScope.launch {
             val brandsRequest = async { repository.filters(openCollaborationStatuses) }
-            val bannersRequest = async { repository.bannerCandidates() }
+            val bannersRequest = async { repository.banners() }
             val brands = brandsRequest.await()
             val banners = bannersRequest.await()
             reduce {
                 copy(
                     brands = brands.getOrNull()?.brands ?: this.brands,
-                    banners = banners.getOrNull()?.let { selectCollaborationBanners(it, LocalDate.now()) } ?: this.banners,
+                    banners = banners.getOrDefault(this.banners),
                     metadataErrors = listOfNotNull(brands.exceptionOrNull(), banners.exceptionOrNull()),
                     isLoadingBanners = false,
                 )
