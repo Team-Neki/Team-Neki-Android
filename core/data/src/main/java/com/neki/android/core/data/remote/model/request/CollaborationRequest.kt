@@ -8,40 +8,52 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 internal data class CollaborationsRequest(
-    val filterGroup: CollaborationFilterGroupRequest,
-    val page: Int,
-    val size: Int,
+    @SerialName("filterGroup") val filterGroup: CollaborationFilterGroupRequest,
+    @SerialName("page") val page: Int,
+    @SerialName("size") val size: Int,
 )
 
 @Serializable
 internal data class CollaborationFilterRequest(
-    val filterGroup: CollaborationFilterGroupRequest,
+    @SerialName("filterGroup") val filterGroup: CollaborationFilterGroupRequest,
 )
 
 @Serializable
 internal data class CollaborationFilterGroupRequest(
-    val brandFilter: CollaborationBrandFilterRequest? = null,
-    val statusFilter: CollaborationStatusFilterRequest? = null,
-    val excludeCollaborationFilter: CollaborationExcludeFilterRequest? = null,
+    @SerialName("brandFilter") val brandFilter: CollaborationBrandFilterRequest? = null,
+    @SerialName("statusFilter") val statusFilter: CollaborationStatusFilterRequest? = null,
+    @SerialName("excludeCollaborationFilter") val excludeCollaborationFilter: CollaborationExcludeFilterRequest? = null,
 )
 
 @Serializable
-internal data class CollaborationBrandFilterRequest(val brands: List<CollaborationBrandRequest>)
+internal data class CollaborationBrandFilterRequest(
+    @SerialName("brands") val brands: List<CollaborationBrandRequest>,
+)
 
 @Serializable
-internal data class CollaborationBrandRequest(val brandId: Long)
+internal data class CollaborationBrandRequest(
+    @SerialName("brandId") val brandId: Long,
+)
 
 @Serializable
-internal data class CollaborationStatusFilterRequest(val statuses: List<CollaborationStatusRequest>)
+internal data class CollaborationStatusFilterRequest(
+    @SerialName("statuses") val statuses: List<CollaborationStatusRequest>,
+)
 
 @Serializable
-internal data class CollaborationStatusRequest(val type: CollaborationStatusValue)
+internal data class CollaborationStatusRequest(
+    @SerialName("type") val type: CollaborationStatusValue,
+)
 
 @Serializable
-internal data class CollaborationExcludeFilterRequest(val collaborations: List<CollaborationExcludeRequest>)
+internal data class CollaborationExcludeFilterRequest(
+    @SerialName("collaborations") val collaborations: List<CollaborationExcludeRequest>,
+)
 
 @Serializable
-internal data class CollaborationExcludeRequest(val collaborationId: Long)
+internal data class CollaborationExcludeRequest(
+    @SerialName("collaborationId") val collaborationId: Long,
+)
 
 @Serializable
 internal enum class CollaborationStatusValue(val model: CollaborationStatus) {

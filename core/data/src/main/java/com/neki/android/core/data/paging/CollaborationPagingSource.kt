@@ -2,17 +2,14 @@ package com.neki.android.core.data.paging
 
 import androidx.paging.PagingSource
 import androidx.paging.PagingState
-import com.neki.android.core.data.remote.api.CollaborationService
-import com.neki.android.core.data.remote.model.request.CollaborationFilterGroupRequest
-import com.neki.android.core.data.util.runSuspendCatching
+import com.neki.android.core.data.remote.model.response.CollaborationsResponse
 import com.neki.android.core.model.CollaborationSummary
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal class CollaborationPagingSource(
-    private val service: CollaborationService,
-    private val filterGroup: CollaborationFilterGroupRequest,
-    private val pageSize: Int,
+    private val loadPage: suspend (page: Int) -> CollaborationsResponse,
     private val loadBrandImages: suspend () -> Map<Long, String>,
 ) : PagingSource<Int, CollaborationSummary>() {
     private val imageLock = Mutex()
@@ -21,9 +18,9 @@ internal class CollaborationPagingSource(
     private var fallbackImages: Map<Long, String>? = null
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, CollaborationSummary> =
-        runSuspendCatching {
+        try {
             val page = params.key ?: 0
-            val response = service.list(filterGroup, page, pageSize)
+            val response = loadPage(page)
             val images = if (response.collaborations.any { it.brandImageUrl.isNullOrBlank() }) {
                 imageLock.withLock { fallbackImages ?: loadBrandImages().also { fallbackImages = it } }
             } else {
@@ -39,7 +36,11 @@ internal class CollaborationPagingSource(
                 prevKey = if (page == 0) null else page - 1,
                 nextKey = if (response.hasNext && response.collaborations.isNotEmpty()) page + 1 else null,
             )
-        }.getOrElse { LoadResult.Error(it) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            LoadResult.Error(error)
+        }
 
     override fun getRefreshKey(state: PagingState<Int, CollaborationSummary>): Int? =
         state.anchorPosition?.let { anchor ->

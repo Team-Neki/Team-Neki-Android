@@ -5,7 +5,6 @@ import com.neki.android.core.common.exception.CollaborationRequestException
 import com.neki.android.core.data.paging.CollaborationPagingSource
 import com.neki.android.core.data.remote.api.CollaborationService
 import com.neki.android.core.data.remote.api.MapService
-import com.neki.android.core.data.remote.model.request.toRequest
 import com.neki.android.core.data.repository.impl.CollaborationRepositoryImpl
 import com.neki.android.core.model.CollaborationQuery
 import com.neki.android.core.model.CollaborationSourceType
@@ -28,6 +27,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.encodedPath
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
@@ -38,6 +38,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.time.LocalDate
 
@@ -45,6 +46,9 @@ class CollaborationApiTest {
     @Test
     fun listSendsFixedPageSizeWithFiltersAndKeepsPaginationKeys() = runBlocking {
         mockClient { request ->
+            if (request.url.encodedPath == "/api/photo-booths/brand") {
+                return@mockClient respondJson(success("""[{"id":10,"name":"브랜드 10","code":"B10","imageUrl":"fallback-logo"}]"""))
+            }
             assertEquals(HttpMethod.Post, request.method)
             assertEquals("/api/v1/collaborations", request.url.encodedPath)
             val body = request.jsonBody()
@@ -56,11 +60,8 @@ class CollaborationApiTest {
             assertTrue(filters.getValue("excludeCollaborationFilter").toString().contains("\"collaborationId\":40"))
             respondJson(success("""{"collaborations":[${listItem(page + 1)}],"hasNext":${page == 0}}"""))
         }.use { client ->
-            val pagingSource = CollaborationPagingSource(
-                service = CollaborationService(client),
-                filterGroup = CollaborationQuery(setOf(10), setOf(CollaborationStatus.ENDED), 40).toRequest(),
-                pageSize = 20,
-                loadBrandImages = { mapOf(10L to "fallback-logo") },
+            val pagingSource = repository(client).createPagingSource(
+                CollaborationQuery(setOf(10), setOf(CollaborationStatus.ENDED), 40),
             )
             val first = pagingSource.load(PagingSource.LoadParams.Refresh(null, 60, false)) as PagingSource.LoadResult.Page
             val next = pagingSource.load(PagingSource.LoadParams.Append(1, 60, false)) as PagingSource.LoadResult.Page
@@ -82,12 +83,10 @@ class CollaborationApiTest {
                 1 -> listOf(2)
                 else -> listOf(2, 3)
             }
-            val rows = ids.joinToString(",") { listItem(it) }
+            val rows = ids.joinToString(",") { listItem(it, logo = "logo") }
             respondJson(success("""{"collaborations":[$rows],"hasNext":${page < 2}}"""))
         }.use { client ->
-            val source = CollaborationPagingSource(CollaborationService(client), CollaborationQuery().toRequest(), 20) {
-                emptyMap()
-            }
+            val source = repository(client).createPagingSource(CollaborationQuery())
             val first = source.load(PagingSource.LoadParams.Refresh(null, 20, false)) as PagingSource.LoadResult.Page
             val overlap = source.load(PagingSource.LoadParams.Append(1, 20, false)) as PagingSource.LoadResult.Page
             val last = source.load(PagingSource.LoadParams.Append(2, 20, false)) as PagingSource.LoadResult.Page
@@ -97,6 +96,21 @@ class CollaborationApiTest {
             assertEquals(2, overlap.nextKey)
             assertEquals(listOf(3L), last.data.map { it.id })
             assertNull(last.nextKey)
+        }
+    }
+
+    @Test
+    fun pagingSourcePropagatesCancellation() = runBlocking {
+        val source = CollaborationPagingSource(
+            loadPage = { throw CancellationException("cancelled") },
+            loadBrandImages = { emptyMap() },
+        )
+
+        try {
+            source.load(PagingSource.LoadParams.Refresh(null, 20, false))
+            fail("Cancellation must propagate to Paging")
+        } catch (error: CancellationException) {
+            assertEquals("cancelled", error.message)
         }
     }
 
@@ -178,9 +192,7 @@ class CollaborationApiTest {
             assertTrue(request.jsonBody().getValue("filterGroup").jsonObject.isEmpty())
             respondJson(failure("D-01", "잘못된 페이지입니다."), HttpStatusCode.BadRequest)
         }.use { client ->
-            val pagingSource = CollaborationPagingSource(CollaborationService(client), CollaborationQuery().toRequest(), 20) {
-                emptyMap()
-            }
+            val pagingSource = repository(client).createPagingSource(CollaborationQuery())
             val result = pagingSource.load(PagingSource.LoadParams.Refresh(null, 20, false)) as PagingSource.LoadResult.Error
             assertTrue(result.throwable is CollaborationRequestException)
             assertEquals("잘못된 페이지입니다.", result.throwable.message)
