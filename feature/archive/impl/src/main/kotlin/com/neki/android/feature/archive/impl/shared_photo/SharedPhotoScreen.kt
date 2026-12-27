@@ -66,7 +66,7 @@ fun SharedPhotoRoute(
     viewModel: SharedPhotoViewModel,
     isLoggedIn: Boolean,
     navigateBack: () -> Unit,
-    navigateToSavedAlbum: (AlbumPreview) -> Unit,
+    navigateToSavedAlbum: (String, AlbumPreview) -> Boolean,
     navigateToLogin: () -> Unit,
     navigateToSelectAlbum: (String) -> Unit,
     prepareHome: () -> Unit,
@@ -93,11 +93,14 @@ fun SharedPhotoRoute(
                 }
             }
             is SharedPhotoEffect.NotifySaveResult -> {
-                val current = viewModel.store.uiState.value
-                if (current is SharedPhotoState.Loaded && current.photo === effect.photo) {
-                    val message = if (effect.saved) R.string.shared_photo_saved else R.string.shared_photo_save_failed
-                    effect.savedAlbum?.let(navigateToSavedAlbum)
-                    toast.showToast(context.getString(message))
+                if (viewModel.isCurrentRequest(effect.requestId)) {
+                    val album = effect.savedAlbum
+                    if (album == null) {
+                        val message = if (effect.saved) R.string.shared_photo_saved else R.string.shared_photo_save_failed
+                        toast.showToast(context.getString(message))
+                    } else if (navigateToSavedAlbum(effect.requestId, album)) {
+                        toast.showToast(context.getString(R.string.shared_photo_selected_album_opened))
+                    }
                 }
             }
         }

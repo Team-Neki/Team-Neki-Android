@@ -17,7 +17,7 @@ internal sealed interface SharedPhotoState {
 }
 
 internal sealed interface SharedPhotoIntent {
-    class OpenLink(val token: String?, val refresh: Boolean) : SharedPhotoIntent
+    class OpenLink(val token: String?, val requestId: String?) : SharedPhotoIntent
     class RequestSave(val isLoggedIn: Boolean) : SharedPhotoIntent
     data object DismissSaveOptions : SharedPhotoIntent
     data object SaveWithoutAlbum : SharedPhotoIntent
@@ -32,7 +32,7 @@ internal sealed interface SharedPhotoEffect {
     data object NavigateToLogin : SharedPhotoEffect
     class NavigateToSelectAlbum(val requestId: String) : SharedPhotoEffect
     class NotifySaveResult(
-        val photo: SharedPhoto,
+        val requestId: String,
         val saved: Boolean,
         val savedAlbum: AlbumPreview?,
     ) : SharedPhotoEffect

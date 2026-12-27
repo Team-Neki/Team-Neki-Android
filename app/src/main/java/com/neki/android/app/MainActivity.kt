@@ -58,6 +58,7 @@ import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.launch
+import java.util.UUID
 import javax.inject.Inject
 
 private fun Intent.extractShareUriStrings(): ImmutableList<String> {
@@ -77,9 +78,10 @@ private fun Intent.extractShareUriStrings(): ImmutableList<String> {
 
 private const val SHARED_PHOTO_HOST = "neki.suitestudy.com"
 private const val SHARED_PHOTO_STATE = "shared_photo"
+private const val SHARED_PHOTO_REQUEST_ID = "shared_photo_request_id"
 private const val SHARED_PHOTO_LOGIN_STATE = "shared_photo_login"
 private val sharedPhotoToken = Regex("[A-Za-z0-9_-]{43}")
-private class SharedPhotoRequest(val token: String?)
+private class SharedPhotoRequest(val token: String?, val id: String = UUID.randomUUID().toString())
 
 internal class MainResultViewModel : ViewModel() {
     val resultBus = ResultEventBus()
@@ -126,7 +128,9 @@ class MainActivity : ComponentActivity() {
                 analyticsLogger.log(GlobalAnalyticsEvent.NotificationClick)
             }
         } else if (savedInstanceState.containsKey(SHARED_PHOTO_STATE)) {
-            showSharedPhoto(savedInstanceState.getString(SHARED_PHOTO_STATE), refresh = false)
+            val token = savedInstanceState.getString(SHARED_PHOTO_STATE)
+            val requestId = savedInstanceState.getString(SHARED_PHOTO_REQUEST_ID)
+            showSharedPhoto(if (requestId == null) SharedPhotoRequest(token) else SharedPhotoRequest(token, requestId))
             isSigningInForSharedPhoto = savedInstanceState.getBoolean(SHARED_PHOTO_LOGIN_STATE)
         }
 
@@ -165,8 +169,8 @@ class MainActivity : ComponentActivity() {
                         SharedPhotoRoute(
                             viewModel = sharedPhotoViewModel,
                             isLoggedIn = isLoggedIn,
-                            navigateBack = { closeSharedPhoto() },
-                            navigateToSavedAlbum = ::closeSharedPhoto,
+                            navigateBack = ::closeSharedPhoto,
+                            navigateToSavedAlbum = ::openSavedAlbum,
                             navigateToLogin = { isSigningInForSharedPhoto = true },
                             navigateToSelectAlbum = { requestId ->
                                 prepareHome()
@@ -241,6 +245,7 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         sharedPhotoRequest?.let {
             outState.putString(SHARED_PHOTO_STATE, it.token)
+            outState.putString(SHARED_PHOTO_REQUEST_ID, it.id)
             outState.putBoolean(SHARED_PHOTO_LOGIN_STATE, isSigningInForSharedPhoto)
         }
     }
@@ -252,7 +257,9 @@ class MainActivity : ComponentActivity() {
         }
         val prefix = if (BuildConfig.DEBUG) "/app/dev/share/photo/" else "/app/share/photo/"
         val path = link.encodedPath?.takeIf { it.startsWith(prefix) } ?: return false
-        showSharedPhoto(path.removePrefix(prefix).takeIf(sharedPhotoToken::matches), refresh = true)
+        val token = path.removePrefix(prefix).takeIf(sharedPhotoToken::matches)
+        sharedPhotoAlbumPicker()?.let(mainNavigator::remove)
+        showSharedPhoto(SharedPhotoRequest(token))
         return true
     }
 
@@ -261,21 +268,25 @@ class MainActivity : ComponentActivity() {
         return current?.takeIf { it.action is SelectAlbumAction.PickForSharedPhoto }
     }
 
-    private fun showSharedPhoto(token: String?, refresh: Boolean) {
-        if (refresh) sharedPhotoAlbumPicker()?.let(mainNavigator::remove)
-        sharedPhotoViewModel.openLink(token, refresh)
+    private fun showSharedPhoto(request: SharedPhotoRequest) {
+        sharedPhotoViewModel.openLink(request.token, request.id)
         isSigningInForSharedPhoto = false
-        sharedPhotoRequest = SharedPhotoRequest(token)
+        sharedPhotoRequest = request
     }
 
-    private fun closeSharedPhoto(savedAlbum: AlbumPreview? = null) {
-        sharedPhotoViewModel.openLink(null)
+    private fun closeSharedPhoto() {
+        sharedPhotoViewModel.closeLink()
         isSigningInForSharedPhoto = false
         sharedPhotoRequest = null
         prepareHome()
-        if (savedAlbum != null && rootNavigationState.currentRootKey == RootNavKey.Main) {
-            mainNavigator.navigateToAlbumDetail(id = savedAlbum.id, title = savedAlbum.title)
-        }
+    }
+
+    private fun openSavedAlbum(requestId: String, album: AlbumPreview): Boolean {
+        if (sharedPhotoRequest?.id != requestId || rootNavigationState.currentRootKey != RootNavKey.Main) return false
+
+        closeSharedPhoto()
+        mainNavigator.navigateToAlbumDetail(id = album.id, title = album.title)
+        return true
     }
 
     private fun prepareHome() {
