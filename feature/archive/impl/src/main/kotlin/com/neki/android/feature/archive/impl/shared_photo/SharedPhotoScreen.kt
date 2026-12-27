@@ -95,12 +95,13 @@ fun SharedPhotoRoute(
             is SharedPhotoEffect.NotifySaveResult -> {
                 if (viewModel.isCurrentRequest(effect.requestId)) {
                     val album = effect.savedAlbum
-                    if (album == null) {
-                        val message = if (effect.saved) R.string.shared_photo_saved else R.string.shared_photo_save_failed
-                        toast.showToast(context.getString(message))
-                    } else if (navigateToSavedAlbum(effect.requestId, album)) {
-                        toast.showToast(context.getString(R.string.shared_photo_selected_album_opened))
+                    val message = when {
+                        !effect.saved -> R.string.shared_photo_save_failed
+                        album != null && navigateToSavedAlbum(effect.requestId, album) ->
+                            R.string.shared_photo_selected_album_opened
+                        else -> R.string.shared_photo_saved
                     }
+                    toast.showToast(context.getString(message))
                 }
             }
         }
