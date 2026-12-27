@@ -34,6 +34,7 @@ import com.neki.android.feature.archive.impl.photo.AllPhotoViewModel
 import com.neki.android.feature.archive.impl.photo_detail.PhotoDetailIntent
 import com.neki.android.feature.archive.impl.photo_detail.PhotoDetailRoute
 import com.neki.android.feature.archive.impl.photo_detail.PhotoDetailViewModel
+import com.neki.android.feature.event.api.navigateToEventMain
 import com.neki.android.feature.photo_upload.api.navigateToQRScan
 import com.neki.android.feature.notification.api.navigateToNotification
 import com.neki.android.feature.select_album.api.SelectAlbumAction
@@ -84,6 +85,7 @@ private fun EntryProviderScope<NavKey>.archiveEntry(navigator: MainNavigator) {
             viewModel = viewModel,
             navigateToQRScan = navigator::navigateToQRScan,
             navigateToNotification = navigator::navigateToNotification,
+            navigateToCollaboration = navigator::navigateToEventMain,
             navigateToAllAlbum = navigator::navigateToAllAlbum,
             navigateToFavoriteAlbum = { id ->
                 navigator.navigateToAlbumDetail(id = id, isFavorite = true)

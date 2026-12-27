@@ -1,14 +1,13 @@
 package com.neki.android.feature.event.impl.detail
 
-import com.neki.android.feature.event.impl.data.CollaborationBrand
-import com.neki.android.feature.event.impl.data.CollaborationDetail
+import com.neki.android.core.model.CollaborationBrand
+import com.neki.android.core.model.CollaborationDetail
 
 internal data class CollaborationDetailState(
     val detail: CollaborationDetail? = null,
     val isLoading: Boolean = true,
-    val hasError: Boolean = false,
+    val loadError: Throwable? = null,
     val isExpanded: Boolean = false,
-    val isNotificationEnabled: Boolean = false,
 )
 
 internal sealed interface CollaborationDetailIntent {
@@ -18,7 +17,7 @@ internal sealed interface CollaborationDetailIntent {
     data object ClickSource : CollaborationDetailIntent
     data object FindBooth : CollaborationDetailIntent
     data object ClickNotification : CollaborationDetailIntent
-    data class NotificationPermissionResult(val isGranted: Boolean) : CollaborationDetailIntent
+    data class NotificationPermissionResult(val isGranted: Boolean, val fromPermissionPrompt: Boolean) : CollaborationDetailIntent
     data class OpenRelated(val id: Long) : CollaborationDetailIntent
 }
 

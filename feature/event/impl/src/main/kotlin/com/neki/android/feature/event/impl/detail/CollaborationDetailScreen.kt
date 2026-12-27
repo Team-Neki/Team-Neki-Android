@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,11 +36,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
@@ -54,6 +56,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.neki.android.core.common.permission.NekiPermission
+import com.neki.android.core.common.permission.NotificationGuideType
 import com.neki.android.core.common.permission.NotificationPermissionManager
 import com.neki.android.core.designsystem.DevicePreview
 import com.neki.android.core.designsystem.R as DesignR
@@ -70,11 +73,14 @@ import com.neki.android.feature.event.impl.component.CollaborationIcon
 import com.neki.android.feature.event.impl.component.CollaborationLoading
 import com.neki.android.feature.event.impl.component.CollaborationPoster
 import com.neki.android.feature.event.impl.component.CollaborationRetry
+import com.neki.android.feature.event.impl.component.CollaborationRequestDialog
+import com.neki.android.feature.event.impl.component.requestError
 import com.neki.android.feature.event.impl.component.period
-import com.neki.android.feature.event.impl.data.CollaborationBrand
-import com.neki.android.feature.event.impl.data.CollaborationDetail
-import com.neki.android.feature.event.impl.data.CollaborationStatus
-import com.neki.android.feature.event.impl.data.CollaborationSummary
+import com.neki.android.core.model.CollaborationBrand
+import com.neki.android.core.model.CollaborationDetail
+import com.neki.android.core.model.CollaborationSourceType
+import com.neki.android.core.model.CollaborationStatus
+import com.neki.android.core.model.CollaborationSummary
 import com.neki.android.feature.event.impl.data.relatedStatus
 import com.neki.android.feature.event.impl.list.label
 import kotlinx.coroutines.flow.flowOf
@@ -91,8 +97,9 @@ internal fun CollaborationDetailRoute(
     val onIntent = viewModel.store::onIntent
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    val requestNotification = rememberCollaborationNotificationRequest { granted ->
-        onIntent(CollaborationDetailIntent.NotificationPermissionResult(granted))
+    val hasRequestedBefore by viewModel.hasRequestedNotificationPermission.collectAsStateWithLifecycle(initialValue = null)
+    val requestNotification = rememberCollaborationNotificationRequest(hasRequestedBefore) { granted, fromPermissionPrompt ->
+        onIntent(CollaborationDetailIntent.NotificationPermissionResult(granted, fromPermissionPrompt))
     }
     viewModel.store.sideEffects.collectWithLifecycle { effect ->
         when (effect) {
@@ -111,32 +118,38 @@ internal fun CollaborationDetailRoute(
             CollaborationDetailEffect.RequestNotificationPermission -> requestNotification()
         }
     }
-    CollaborationDetailScreen(state, viewModel.related.collectAsLazyPagingItems(), onIntent)
+    val related = viewModel.related.collectAsLazyPagingItems()
+    CollaborationDetailScreen(state, related, onIntent)
+    CollaborationRequestDialog(state.loadError, related.loadState.requestError())
 }
 
 @Composable
-private fun rememberCollaborationNotificationRequest(onResult: (Boolean) -> Unit): () -> Unit {
+private fun rememberCollaborationNotificationRequest(
+    hasRequestedBefore: Boolean?,
+    onResult: (Boolean, Boolean) -> Unit,
+): () -> Unit {
     val activity = LocalActivity.current
     val context = LocalContext.current
-    var requested by rememberSaveable { mutableStateOf(false) }
     val settingsLauncher = rememberAppSettingsLauncher {
-        onResult(NotificationPermissionManager.isGrantedNotificationPermission(context))
+        onResult(NotificationPermissionManager.isGrantedNotificationPermission(context), false)
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        requested = true
-        onResult(granted)
+        onResult(granted, true)
         if (!granted && activity != null && !NotificationPermissionManager.shouldShowNotificationRationale(activity)) {
             Toast.makeText(context, "알림을 받으려면 설정에서 알림을 허용해 주세요.", Toast.LENGTH_SHORT).show()
         }
     }
-    return {
-        when {
-            NotificationPermissionManager.isGrantedNotificationPermission(context) -> onResult(true)
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                (!requested || (activity != null && NotificationPermissionManager.shouldShowNotificationRationale(activity))) -> {
-                permissionLauncher.launch(NotificationPermissionManager.NOTIFICATION_PERMISSION)
-            }
-            else -> settingsLauncher.launchAppSettings(context, NekiPermission.NOTIFICATION)
+    return request@{
+        if (hasRequestedBefore == null || NotificationPermissionManager.isGrantedNotificationPermission(context)) return@request
+        val canRequest = NotificationGuideType.canRequestNotificationPermission(
+            sdkInt = Build.VERSION.SDK_INT,
+            hasRequestedBefore = hasRequestedBefore,
+            shouldShowRationale = activity != null && NotificationPermissionManager.shouldShowNotificationRationale(activity),
+        )
+        if (canRequest) {
+            permissionLauncher.launch(NotificationPermissionManager.NOTIFICATION_PERMISSION)
+        } else {
+            settingsLauncher.launchAppSettings(context, NekiPermission.NOTIFICATION)
         }
     }
 }
@@ -153,7 +166,7 @@ internal fun CollaborationDetailScreen(
             BackTitleTopBar("콜라보", onBack = { onIntent(CollaborationDetailIntent.Back) })
             when {
                 state.isLoading -> CollaborationLoading()
-                state.hasError -> CollaborationRetry({ onIntent(CollaborationDetailIntent.Load) })
+                state.loadError != null -> CollaborationRetry({ onIntent(CollaborationDetailIntent.Load) })
                 else -> CollaborationEmpty("콜라보 소식을 찾을 수 없어요.")
             }
         } else {
@@ -162,7 +175,7 @@ internal fun CollaborationDetailScreen(
                 item {
                     DetailInfo(
                         detail = detail,
-                        showNotification = detail.summary.status == CollaborationStatus.UPCOMING && !state.isNotificationEnabled,
+                        showNotification = detail.summary.status == CollaborationStatus.UPCOMING,
                         onNotification = { onIntent(CollaborationDetailIntent.ClickNotification) },
                     )
                 }
@@ -175,7 +188,7 @@ internal fun CollaborationDetailScreen(
                         onSource = { onIntent(CollaborationDetailIntent.ClickSource) },
                     )
                 }
-                if (related.itemCount > 0) {
+                if (related.itemCount > 0 || related.loadState.refresh is LoadState.Error) {
                     item {
                         SectionDivider()
                         RelatedCollaborations(detail.summary.status, related) { onIntent(CollaborationDetailIntent.OpenRelated(it)) }
@@ -202,6 +215,13 @@ private fun DetailGallery(detail: CollaborationDetail, onBack: () -> Unit) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { index ->
             CollaborationPoster(images.getOrNull(index), Modifier.fillMaxSize())
         }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.52f)
+                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))),
+        )
         IconButton(
             onClick = onBack,
             modifier = Modifier.padding(start = 8.dp, top = 4.dp).semantics { contentDescription = "뒤로" },
@@ -329,7 +349,12 @@ private fun DetailDescription(
                     Text("원문 보기", style = NekiTheme.typography.body16SemiBold, color = colors.gray900)
                     CollaborationIcon(R.drawable.icon_collaboration_external, Modifier.size(20.dp))
                 }
-                detail.sourceName?.let { Text(it, style = NekiTheme.typography.body14Medium, color = colors.gray500) }
+                val sourceLabel = when (detail.sourceType) {
+                    CollaborationSourceType.WEB -> "${detail.summary.brand.name} 웹사이트"
+                    CollaborationSourceType.INSTAGRAM -> "${detail.summary.brand.name} 인스타그램"
+                    null -> null
+                }
+                sourceLabel?.let { Text(it, style = NekiTheme.typography.body14Medium, color = colors.gray500) }
             }
         }
     }
@@ -353,10 +378,11 @@ private fun RelatedCollaborations(
                     CollaborationCard(item, { onClick(item.id) }, Modifier.width(140.dp), compact = true, showDaysToEnd = true)
                 }
             }
-            when (items.loadState.append) {
-                is LoadState.Error -> item { CollaborationRetry(items::retry, Modifier.width(180.dp)) }
-                is LoadState.Loading -> item { CollaborationLoading(Modifier.width(80.dp)) }
-                is LoadState.NotLoading -> Unit
+            val loadState = items.loadState
+            when {
+                loadState.refresh is LoadState.Error || loadState.append is LoadState.Error ->
+                    item { CollaborationRetry(items::retry, Modifier.width(180.dp)) }
+                loadState.append is LoadState.Loading -> item { CollaborationLoading(Modifier.width(80.dp)) }
             }
         }
     }

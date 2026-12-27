@@ -16,6 +16,10 @@ sealed interface EventNavKey : NavKey {
     data class EventDetail(val id: Long) : EventNavKey
 }
 
+fun MainNavigator.navigateToEventMain() {
+    navigate(EventNavKey.EventMain)
+}
+
 fun MainNavigator.navigateToEventList(brandIds: List<Long>) {
     navigate(EventNavKey.EventList(brandIds))
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,7 +46,7 @@ import com.neki.android.core.designsystem.ui.theme.NekiTheme
 import com.neki.android.feature.event.impl.component.CollaborationEmpty
 import com.neki.android.feature.event.impl.component.CollaborationPoster
 import com.neki.android.feature.event.impl.component.period
-import com.neki.android.feature.event.impl.data.CollaborationSummary
+import com.neki.android.core.model.CollaborationSummary
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 
@@ -138,10 +139,16 @@ private fun CollaborationHeroCard(
             .clickable(role = Role.Button, onClick = onClick),
     ) {
         CollaborationPoster(item.imageUrl, Modifier.fillMaxSize())
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(221f / 367f)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))),
+        )
         Column(
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.74f))))
-                .padding(start = 20.dp, end = 20.dp, top = 44.dp, bottom = 20.dp),
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(item.brand.name, style = NekiTheme.typography.caption12SemiBold, color = Color.White)

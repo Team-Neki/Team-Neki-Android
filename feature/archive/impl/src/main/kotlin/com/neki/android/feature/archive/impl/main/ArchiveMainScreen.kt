@@ -64,6 +64,7 @@ internal fun ArchiveMainRoute(
     viewModel: ArchiveMainViewModel = hiltViewModel(),
     navigateToQRScan: () -> Unit,
     navigateToNotification: () -> Unit,
+    navigateToCollaboration: () -> Unit,
     navigateToAllAlbum: () -> Unit,
     navigateToFavoriteAlbum: (Long) -> Unit,
     navigateToAlbumDetail: (Long, String) -> Unit,
@@ -79,11 +80,13 @@ internal fun ArchiveMainRoute(
 
     LaunchedEffect(Unit) {
         viewModel.logArchivingView()
+        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
         viewModel.store.onIntent(
             ArchiveMainIntent.CheckNotificationGuide(
                 isNotificationGranted = NotificationPermissionManager.isGrantedNotificationPermission(context),
                 shouldShowNotificationRationale = NotificationPermissionManager.shouldShowNotificationRationale(activity),
-                appVersionCode = context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode,
+                appVersionCode = packageInfo.longVersionCode,
+                isAppUpdated = packageInfo.lastUpdateTime > packageInfo.firstInstallTime,
             ),
         )
     }
@@ -126,6 +129,7 @@ internal fun ArchiveMainRoute(
         when (sideEffect) {
             ArchiveMainSideEffect.NavigateToQRScan -> navigateToQRScan()
             ArchiveMainSideEffect.NavigateToNotification -> navigateToNotification()
+            ArchiveMainSideEffect.NavigateToCollaboration -> navigateToCollaboration()
             ArchiveMainSideEffect.RequestNotificationPermission -> {
                 if (NotificationPermissionManager.isGrantedNotificationPermission(context)) {
                     navigateToNotification()
@@ -169,6 +173,14 @@ internal fun ArchiveMainRoute(
         lazyState = lazyState,
         uiState = uiState,
         onIntent = viewModel.store::onIntent,
+        onCollaborationIntroNotification = {
+            viewModel.store.onIntent(
+                ArchiveMainIntent.RequestNotificationsFromCollaborationIntro(
+                    isGranted = NotificationPermissionManager.isGrantedNotificationPermission(context),
+                    shouldShowRationale = NotificationPermissionManager.shouldShowNotificationRationale(activity),
+                ),
+            )
+        },
     )
 }
 
@@ -177,6 +189,7 @@ internal fun ArchiveMainScreen(
     lazyState: LazyStaggeredGridState = rememberLazyStaggeredGridState(),
     uiState: ArchiveMainState = ArchiveMainState(),
     onIntent: (ArchiveMainIntent) -> Unit = {},
+    onCollaborationIntroNotification: () -> Unit = {},
 ) {
     Box(
         modifier = Modifier
@@ -214,7 +227,17 @@ internal fun ArchiveMainScreen(
         }
     }
 
-    if (uiState.isLoading) {
+    if (uiState.showCollaborationIntro) {
+        DoubleButtonAlertDialog(
+            title = "콜라보 탭이 새로 생겼어요!",
+            content = "새로운 콜라보 소식을 확인해 보세요.",
+            grayButtonText = "알림 받기",
+            primaryButtonText = "보러 가기",
+            onDismissRequest = { onIntent(ArchiveMainIntent.DismissCollaborationIntro) },
+            onClickGrayButton = onCollaborationIntroNotification,
+            onClickPrimaryButton = { onIntent(ArchiveMainIntent.OpenCollaborationFromIntro) },
+        )
+    } else if (uiState.isLoading) {
         LoadingDialog()
     }
 

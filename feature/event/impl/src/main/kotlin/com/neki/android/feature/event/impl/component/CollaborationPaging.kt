@@ -17,7 +17,7 @@ import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
 import com.neki.android.core.designsystem.ui.theme.NekiTheme
-import com.neki.android.feature.event.impl.data.CollaborationSummary
+import com.neki.android.core.model.CollaborationSummary
 
 internal fun LazyGridScope.collaborationCards(
     collaborations: LazyPagingItems<CollaborationSummary>,

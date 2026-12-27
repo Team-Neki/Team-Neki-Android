@@ -34,8 +34,8 @@ import com.neki.android.feature.event.impl.component.CollaborationActionButton
 import com.neki.android.feature.event.impl.component.CollaborationBrandChip
 import com.neki.android.feature.event.impl.component.CollaborationIcon
 import com.neki.android.feature.event.impl.component.CollaborationRetry
-import com.neki.android.feature.event.impl.data.CollaborationStatus
-import com.neki.android.feature.event.impl.data.allCollaborationStatuses
+import com.neki.android.core.model.CollaborationStatus
+import com.neki.android.core.model.allCollaborationStatuses
 import com.neki.android.feature.event.impl.data.toggleSelection
 
 @Composable
@@ -47,7 +47,7 @@ internal fun BrandFilterSheet(
 ) {
     var draftIds by rememberSaveable { mutableStateOf(state.brandIds.toLongArray()) }
     FilterSheet("브랜드", onDismiss, { onApply(draftIds.toSet()) }) {
-        if (state.brandLoadFailed) {
+        if (state.brandLoadError != null) {
             CollaborationRetry(onRetry)
         }
         FlowRow(

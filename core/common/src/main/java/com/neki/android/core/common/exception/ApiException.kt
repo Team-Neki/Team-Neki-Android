@@ -14,3 +14,6 @@ class NoMorePoseException(
 
 class SharedPhotoUnavailableException(code: Int) :
     NekiApiException(code, "Shared photo is unavailable", cause = null)
+
+class CollaborationRequestException(message: String, cause: Throwable) :
+    NekiApiException(ApiErrorCode.COLLABORATION_BAD_REQUEST, message, cause)

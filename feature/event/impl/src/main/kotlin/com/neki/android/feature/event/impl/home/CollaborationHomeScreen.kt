@@ -1,23 +1,27 @@
 package com.neki.android.feature.event.impl.home
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -46,8 +51,10 @@ import com.neki.android.feature.event.impl.component.CollaborationBrandChip
 import com.neki.android.feature.event.impl.component.CollaborationIcon
 import com.neki.android.feature.event.impl.component.CollaborationLoading
 import com.neki.android.feature.event.impl.component.CollaborationRetry
+import com.neki.android.feature.event.impl.component.CollaborationRequestDialog
+import com.neki.android.feature.event.impl.component.requestError
 import com.neki.android.feature.event.impl.component.collaborationCards
-import com.neki.android.feature.event.impl.data.CollaborationSummary
+import com.neki.android.core.model.CollaborationSummary
 import kotlinx.coroutines.flow.flowOf
 
 @Composable
@@ -65,13 +72,16 @@ internal fun CollaborationHomeRoute(
             CollaborationHomeEffect.OpenNotifications -> navigateToNotifications()
         }
     }
+    val collaborations = viewModel.collaborations.collectAsLazyPagingItems()
     CollaborationHomeScreen(
         state = state,
-        collaborations = viewModel.collaborations.collectAsLazyPagingItems(),
+        collaborations = collaborations,
         onIntent = viewModel.store::onIntent,
     )
+    CollaborationRequestDialog(*state.metadataErrors.toTypedArray(), collaborations.loadState.requestError())
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun CollaborationHomeScreen(
     state: CollaborationHomeState,
@@ -105,41 +115,19 @@ internal fun CollaborationHomeScreen(
                         } else {
                             CollaborationCarousel(state.banners, openDetail, Modifier.requiredWidth(screenWidth))
                         }
-                        if (state.hasMetadataError) {
+                        if (state.metadataErrors.isNotEmpty()) {
                             CollaborationRetry({ onIntent(CollaborationHomeIntent.LoadMetadata) })
                         }
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("전체 콜라보 소식", style = NekiTheme.typography.title20Bold, color = NekiTheme.colorScheme.gray900)
-                        Row(
-                            modifier = Modifier.clickable(role = Role.Button) { onIntent(CollaborationHomeIntent.SeeAll) }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("더보기", style = NekiTheme.typography.body14Medium, color = NekiTheme.colorScheme.gray500)
-                            CollaborationIcon(DesignR.drawable.icon_arrow_right, Modifier.size(20.dp), NekiTheme.colorScheme.gray500)
-                        }
-                    }
+                stickyHeader {
+                    CollaborationNewsHeader(
+                        onSeeAll = { onIntent(CollaborationHomeIntent.SeeAll) },
+                        modifier = Modifier.requiredWidth(screenWidth),
+                    )
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        item {
-                            CollaborationBrandChip(null, state.brandIds.isEmpty(), { onIntent(CollaborationHomeIntent.ToggleBrand(null)) })
-                        }
-                        items(state.brands, key = { it.id }) { brand ->
-                            CollaborationBrandChip(
-                                brand = brand,
-                                selected = brand.id in state.brandIds,
-                                onClick = { onIntent(CollaborationHomeIntent.ToggleBrand(brand.id)) },
-                            )
-                        }
-                    }
+                    CollaborationBrandRow(state, onIntent)
                 }
                 collaborationCards(
                     collaborations = collaborations,
@@ -153,13 +141,71 @@ internal fun CollaborationHomeScreen(
 }
 
 @Composable
+private fun CollaborationNewsHeader(onSeeAll: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = NekiTheme.colorScheme
+    Row(
+        modifier = modifier.background(colors.white).padding(start = 20.dp, top = 8.dp, end = 20.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("전체 콜라보 소식", style = NekiTheme.typography.title18Bold, color = colors.gray900)
+        Row(
+            modifier = Modifier.clickable(role = Role.Button, onClick = onSeeAll).padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text("더보기", style = NekiTheme.typography.body14SemiBold, color = colors.gray500)
+            CollaborationIcon(DesignR.drawable.icon_arrow_right, Modifier.size(16.dp), colors.gray500)
+        }
+    }
+}
+
+@Composable
+private fun CollaborationBrandRow(
+    state: CollaborationHomeState,
+    onIntent: (CollaborationHomeIntent) -> Unit,
+) {
+    val rowState = rememberLazyListState()
+    val backgroundColor = NekiTheme.colorScheme.white
+    Box {
+        LazyRow(state = rowState, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            item {
+                CollaborationBrandChip(null, state.brandIds.isEmpty(), { onIntent(CollaborationHomeIntent.ToggleBrand(null)) })
+            }
+            items(state.brands, key = { it.id }) { brand ->
+                CollaborationBrandChip(
+                    brand = brand,
+                    selected = brand.id in state.brandIds,
+                    onClick = { onIntent(CollaborationHomeIntent.ToggleBrand(brand.id)) },
+                )
+            }
+        }
+        if (rowState.canScrollForward) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(55.dp)
+                    .height(36.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to backgroundColor.copy(alpha = 0f),
+                            0.9375f to backgroundColor,
+                            1f to backgroundColor,
+                        ),
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
 private fun CollaborationHomeHeader(onNotifications: () -> Unit) {
     NekiLeftTitleTopBar(
         modifier = Modifier.padding(start = 20.dp, end = 10.dp),
         title = {
             Text(
                 text = "콜라보",
-                style = NekiTheme.typography.title20Bold,
+                style = NekiTheme.typography.title20SemiBold,
                 color = NekiTheme.colorScheme.gray900,
             )
         },

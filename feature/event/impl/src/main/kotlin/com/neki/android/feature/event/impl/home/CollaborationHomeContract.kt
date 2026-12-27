@@ -1,14 +1,14 @@
 package com.neki.android.feature.event.impl.home
 
-import com.neki.android.feature.event.impl.data.CollaborationBrand
-import com.neki.android.feature.event.impl.data.CollaborationSummary
+import com.neki.android.core.model.CollaborationBrand
+import com.neki.android.core.model.CollaborationSummary
 
 internal data class CollaborationHomeState(
     val banners: List<CollaborationSummary> = emptyList(),
     val brands: List<CollaborationBrand> = emptyList(),
     val brandIds: Set<Long> = emptySet(),
     val isLoadingBanners: Boolean = true,
-    val hasMetadataError: Boolean = false,
+    val metadataErrors: List<Throwable> = emptyList(),
 )
 
 internal sealed interface CollaborationHomeIntent {

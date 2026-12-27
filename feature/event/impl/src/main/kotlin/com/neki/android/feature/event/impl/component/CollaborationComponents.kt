@@ -35,9 +35,9 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.neki.android.core.designsystem.ui.theme.NekiTheme
 import com.neki.android.feature.event.impl.R
-import com.neki.android.feature.event.impl.data.CollaborationBrand
-import com.neki.android.feature.event.impl.data.CollaborationStatus
-import com.neki.android.feature.event.impl.data.CollaborationSummary
+import com.neki.android.core.model.CollaborationBrand
+import com.neki.android.core.model.CollaborationStatus
+import com.neki.android.core.model.CollaborationSummary
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -79,7 +79,7 @@ internal fun CollaborationCard(
             showDaysToEnd -> "${daysToEnd}일 뒤 종료"
             else -> "마감 D-$daysToEnd"
         }
-        item.isNew(today) -> "NEW"
+        item.isNew -> "NEW"
         else -> null
     }
     val shape = RoundedCornerShape(4.dp)
@@ -124,7 +124,7 @@ internal fun CollaborationCard(
         Text(
             text = item.period(compact = compact),
             modifier = Modifier.padding(top = 2.dp),
-            color = NekiTheme.colorScheme.gray400,
+            color = NekiTheme.colorScheme.gray300,
             style = NekiTheme.typography.caption12Medium,
         )
     }
@@ -181,7 +181,7 @@ internal fun CollaborationBrandChip(
         }
         Text(
             text = brand?.name ?: "전체",
-            style = NekiTheme.typography.body14Medium,
+            style = if (outlined) NekiTheme.typography.body14Medium else NekiTheme.typography.body14SemiBold,
             color = foreground,
         )
     }

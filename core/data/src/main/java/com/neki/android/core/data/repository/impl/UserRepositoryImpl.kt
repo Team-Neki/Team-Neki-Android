@@ -66,6 +66,20 @@ internal class UserRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun consumeCollaborationIntro(isAppUpdated: Boolean, versionCode: Long): Boolean {
+        var shouldShow = false
+        notificationGuideDataStore.edit { preferences ->
+            if (preferences[HAS_CHECKED_COLLABORATION_INTRO] != true) {
+                preferences[HAS_CHECKED_COLLABORATION_INTRO] = true
+                if (isAppUpdated) {
+                    preferences[UPDATE_NOTIFICATION_GUIDE_VERSION_CODE] = versionCode
+                    shouldShow = true
+                }
+            }
+        }
+        return shouldShow
+    }
+
     override val hasRequestedNotificationPermission: Flow<Boolean> =
         notificationGuideDataStore.data.map { preferences ->
             preferences[HAS_REQUESTED_NOTIFICATION_PERMISSION] ?: false
@@ -101,6 +115,7 @@ internal class UserRepositoryImpl @Inject constructor(
         private val HAS_SHOWN_QR_INFO_TOOLTIP = booleanPreferencesKey("is_first_visit_archive")
         private val LAST_AUTO_NOTIFICATION_GUIDE_EPOCH_DAY = longPreferencesKey("last_auto_notification_guide_epoch_day")
         private val UPDATE_NOTIFICATION_GUIDE_VERSION_CODE = longPreferencesKey("update_notification_guide_version_code")
+        private val HAS_CHECKED_COLLABORATION_INTRO = booleanPreferencesKey("has_checked_collaboration_intro")
         private val HAS_REQUESTED_NOTIFICATION_PERMISSION = booleanPreferencesKey("has_requested_notification_permission")
     }
 }
