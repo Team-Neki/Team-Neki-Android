@@ -16,4 +16,7 @@ dependencies {
     implementation(libs.androidx.paging.compose)
     implementation(libs.kakao.share)
     implementation(libs.zoomable)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
