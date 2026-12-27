@@ -36,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +56,7 @@ import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.paging.compose.itemKey
 import com.neki.android.core.common.permission.NekiPermission
+import com.neki.android.core.common.permission.NotificationGuideType
 import com.neki.android.core.common.permission.NotificationPermissionManager
 import com.neki.android.core.designsystem.DevicePreview
 import com.neki.android.core.designsystem.R as DesignR
@@ -97,8 +97,9 @@ internal fun CollaborationDetailRoute(
     val onIntent = viewModel.store::onIntent
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    val requestNotification = rememberCollaborationNotificationRequest { granted ->
-        onIntent(CollaborationDetailIntent.NotificationPermissionResult(granted))
+    val hasRequestedBefore by viewModel.hasRequestedNotificationPermission.collectAsStateWithLifecycle(initialValue = null)
+    val requestNotification = rememberCollaborationNotificationRequest(hasRequestedBefore) { granted, fromPermissionPrompt ->
+        onIntent(CollaborationDetailIntent.NotificationPermissionResult(granted, fromPermissionPrompt))
     }
     viewModel.store.sideEffects.collectWithLifecycle { effect ->
         when (effect) {
@@ -123,28 +124,32 @@ internal fun CollaborationDetailRoute(
 }
 
 @Composable
-private fun rememberCollaborationNotificationRequest(onResult: (Boolean) -> Unit): () -> Unit {
+private fun rememberCollaborationNotificationRequest(
+    hasRequestedBefore: Boolean?,
+    onResult: (Boolean, Boolean) -> Unit,
+): () -> Unit {
     val activity = LocalActivity.current
     val context = LocalContext.current
-    var requested by rememberSaveable { mutableStateOf(false) }
     val settingsLauncher = rememberAppSettingsLauncher {
-        onResult(NotificationPermissionManager.isGrantedNotificationPermission(context))
+        onResult(NotificationPermissionManager.isGrantedNotificationPermission(context), false)
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        requested = true
-        onResult(granted)
+        onResult(granted, true)
         if (!granted && activity != null && !NotificationPermissionManager.shouldShowNotificationRationale(activity)) {
             Toast.makeText(context, "알림을 받으려면 설정에서 알림을 허용해 주세요.", Toast.LENGTH_SHORT).show()
         }
     }
-    return {
-        when {
-            NotificationPermissionManager.isGrantedNotificationPermission(context) -> onResult(true)
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                (!requested || (activity != null && NotificationPermissionManager.shouldShowNotificationRationale(activity))) -> {
-                permissionLauncher.launch(NotificationPermissionManager.NOTIFICATION_PERMISSION)
-            }
-            else -> settingsLauncher.launchAppSettings(context, NekiPermission.NOTIFICATION)
+    return request@{
+        if (hasRequestedBefore == null || NotificationPermissionManager.isGrantedNotificationPermission(context)) return@request
+        val canRequest = NotificationGuideType.canRequestNotificationPermission(
+            sdkInt = Build.VERSION.SDK_INT,
+            hasRequestedBefore = hasRequestedBefore,
+            shouldShowRationale = activity != null && NotificationPermissionManager.shouldShowNotificationRationale(activity),
+        )
+        if (canRequest) {
+            permissionLauncher.launch(NotificationPermissionManager.NOTIFICATION_PERMISSION)
+        } else {
+            settingsLauncher.launchAppSettings(context, NekiPermission.NOTIFICATION)
         }
     }
 }
@@ -170,7 +175,7 @@ internal fun CollaborationDetailScreen(
                 item {
                     DetailInfo(
                         detail = detail,
-                        showNotification = detail.summary.status == CollaborationStatus.UPCOMING && !state.isNotificationEnabled,
+                        showNotification = detail.summary.status == CollaborationStatus.UPCOMING,
                         onNotification = { onIntent(CollaborationDetailIntent.ClickNotification) },
                     )
                 }
