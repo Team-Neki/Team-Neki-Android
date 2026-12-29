@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.size.Size
@@ -15,8 +14,6 @@ internal fun createBrandImageRequest(context: Context, imageUrl: String): ImageR
         .data(imageUrl)
         .memoryCacheKey(imageUrl)
         .diskCacheKey(imageUrl)
-        .memoryCachePolicy(CachePolicy.ENABLED)
-        .diskCachePolicy(CachePolicy.ENABLED)
         .size(Size.ORIGINAL)
         .allowHardware(false)
         .build()
