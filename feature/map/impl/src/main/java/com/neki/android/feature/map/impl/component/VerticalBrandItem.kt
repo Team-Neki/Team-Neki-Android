@@ -21,6 +21,7 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.neki.android.feature.map.impl.image.rememberBrandImageRequest
 import com.neki.android.core.designsystem.ComponentPreview
 import com.neki.android.core.designsystem.R
 import com.neki.android.core.designsystem.modifier.noRippleClickable
@@ -50,7 +51,7 @@ internal fun VerticalBrandItem(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape),
-                model = brand.imageUrl,
+                model = rememberBrandImageRequest(brand.imageUrl),
                 placeholder = painterResource(R.drawable.icon_photo_booth_empty),
                 error = painterResource(R.drawable.icon_photo_booth_empty),
                 contentDescription = null,

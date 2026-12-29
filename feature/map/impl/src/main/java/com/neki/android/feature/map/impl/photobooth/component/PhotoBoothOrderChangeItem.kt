@@ -23,6 +23,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.neki.android.feature.map.impl.image.rememberBrandImageRequest
 import com.neki.android.core.designsystem.ComponentPreview
 import com.neki.android.core.designsystem.R
 import com.neki.android.core.designsystem.ui.theme.NekiTheme
@@ -50,7 +51,7 @@ internal fun ReorderableCollectionItemScope.PhotoBoothOrderChangeItem(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         AsyncImage(
-            model = brand.imageUrl,
+            model = rememberBrandImageRequest(brand.imageUrl),
             modifier = Modifier
                 .size(64.dp)
                 .clip(RoundedCornerShape(8.dp))

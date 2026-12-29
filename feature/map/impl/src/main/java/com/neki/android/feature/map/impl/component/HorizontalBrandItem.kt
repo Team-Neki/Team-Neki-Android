@@ -21,6 +21,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.neki.android.feature.map.impl.image.rememberBrandImageRequest
 import com.neki.android.core.designsystem.ComponentPreview
 import com.neki.android.core.designsystem.R
 import com.neki.android.core.designsystem.button.NekiIconButton
@@ -49,7 +50,7 @@ internal fun HorizontalBrandItem(
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
                 .size(64.dp),
-            model = photoBooth.imageUrl,
+            model = rememberBrandImageRequest(photoBooth.imageUrl),
             placeholder = painterResource(R.drawable.icon_photo_booth_empty),
             error = painterResource(R.drawable.icon_photo_booth_empty),
             contentDescription = null,
