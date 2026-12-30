@@ -21,6 +21,7 @@ data class PhotoResponse(
         @SerialName("height") val height: Int? = null,
         @SerialName("createdAt") val createdAt: String,
         @SerialName("memo") val memo: String? = null,
+        @SerialName("storageKey") val storageKey: String? = null,
     ) {
         internal fun toModel() = Photo(
             id = photoId,
@@ -31,6 +32,7 @@ data class PhotoResponse(
             date = createdAt.toFormattedDate(),
             contentType = ContentType.fromString(contentType),
             memo = memo.orEmpty(),
+            storageKey = storageKey,
         )
     }
 
