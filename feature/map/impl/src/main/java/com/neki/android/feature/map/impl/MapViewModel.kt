@@ -929,7 +929,6 @@ class MapViewModel @Inject constructor(
                     else favoritePhotoBooths.map { it.copy(isFocused = false) }.toImmutableList()
                     copy(
                         isLoading = false,
-                        // 선택한 부스가 재조회 결과에 없으면 하단 목록을 다시 보여준다
                         dragLevel = if (!isFocusKept && dragLevel == DragLevel.INVISIBLE) DragLevel.SECOND else dragLevel,
                         mapMarkers = updatedArea.map {
                             if (it.id == focusedBooth?.id) it.copy(isFocused = true, distance = focusedBooth.distance) else it
@@ -956,7 +955,6 @@ class MapViewModel @Inject constructor(
                 }
             }.onFailure { e ->
                 Timber.e(e)
-                // 표시 중인 부스가 없을 때만 지도가 다시 로드될 때 재조회한다
                 if (polygonMarkerIds.isEmpty()) mapSearchJob = null
                 reduce { copy(isLoading = false) }
                 postSideEffect(MapEffect.ShowToastMessage("포토부스 조회에 실패했습니다."))
