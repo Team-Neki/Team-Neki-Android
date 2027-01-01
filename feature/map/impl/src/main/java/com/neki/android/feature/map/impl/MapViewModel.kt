@@ -60,8 +60,11 @@ class MapViewModel @Inject constructor(
     val store: MviIntentStore<MapState, MapIntent, MapEffect> = mviIntentStore(
         initialState = MapState(),
         onIntent = ::onIntent,
-        initialFetchData = { store.onIntent(MapIntent.EnterMapScreen) },
     )
+
+    init {
+        store.onIntent(MapIntent.EnterMapScreen)
+    }
 
     fun logMapView() {
         analyticsLogger.log(MapAnalyticsEvent.MapView)
@@ -148,7 +151,10 @@ class MapViewModel @Inject constructor(
                 )
             }
 
-            MapIntent.RequestLocationPermission -> postSideEffect(MapEffect.LaunchLocationPermission())
+            MapIntent.RequestLocationPermission -> {
+                if (state.search != null || mapSearchJob != null) return
+                postSideEffect(MapEffect.LaunchLocationPermission())
+            }
             MapIntent.ShowLocationPermissionDialog -> reduce { copy(isShowLocationPermissionDialog = true) }
             MapIntent.DismissLocationPermissionDialog -> reduce { copy(isShowLocationPermissionDialog = false) }
             MapIntent.ConfirmLocationPermissionDialog -> {

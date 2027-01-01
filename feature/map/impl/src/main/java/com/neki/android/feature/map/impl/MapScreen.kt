@@ -86,7 +86,7 @@ fun MapRoute(
         viewModel.logMapView()
     }
 
-    var locationTrackingMode by remember { mutableStateOf(LocationTrackingMode.None) }
+    var locationTrackingMode by rememberSaveable { mutableStateOf(LocationTrackingMode.None) }
     var moveToCurrentLocationOnGrant by rememberSaveable { mutableStateOf(false) }
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition(
