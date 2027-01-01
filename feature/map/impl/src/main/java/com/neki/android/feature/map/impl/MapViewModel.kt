@@ -57,6 +57,12 @@ class MapViewModel @Inject constructor(
     private var searchResultJob: Job? = null
     private var polygonMarkerIds = emptySet<String>()
 
+    private val initialLocationRequest = if (LocationPermissionManager.isGrantedLocationPermission(context)) {
+        viewModelScope.async { LocationHelper.getCurrentLocation(context) }
+    } else {
+        null
+    }
+
     val store: MviIntentStore<MapState, MapIntent, MapEffect> = mviIntentStore(
         initialState = MapState(),
         onIntent = ::onIntent,
@@ -95,7 +101,7 @@ class MapViewModel @Inject constructor(
             is MapIntent.SelectSearchKeyword -> loadSearchPhotoBooths(intent, state, reduce, postSideEffect)
             is MapIntent.SearchAction -> handleSearchAction(intent.action, state, reduce, postSideEffect)
             MapIntent.EnterMapScreen -> fetchInitialData(reduce)
-            is MapIntent.GrantedLocationPermission -> getCurrentLocation(
+            is MapIntent.GrantedLocationPermission -> requestCurrentLocation(
                 reduce = reduce,
                 postSideEffect = postSideEffect,
                 moveToCurrentLocation = intent.moveToCurrentLocation,
@@ -151,10 +157,7 @@ class MapViewModel @Inject constructor(
                 )
             }
 
-            MapIntent.RequestLocationPermission -> {
-                if (state.search != null || mapSearchJob != null) return
-                postSideEffect(MapEffect.LaunchLocationPermission())
-            }
+            MapIntent.MapLoaded -> handleMapLoaded(state, reduce, postSideEffect)
             MapIntent.ShowLocationPermissionDialog -> reduce { copy(isShowLocationPermissionDialog = true) }
             MapIntent.DismissLocationPermissionDialog -> reduce { copy(isShowLocationPermissionDialog = false) }
             MapIntent.ConfirmLocationPermissionDialog -> {
@@ -211,7 +214,7 @@ class MapViewModel @Inject constructor(
                 val hasPermission = LocationPermissionManager.isGrantedLocationPermission(context)
                 if (intent.sort == FavoritePhotoBoothSort.DISTANCE) {
                     if (!hasPermission) postSideEffect(MapEffect.LaunchLocationPermission())
-                    else if (state.currentLocLatLng == null) getCurrentLocation(reduce, postSideEffect)
+                    else if (state.currentLocLatLng == null) requestCurrentLocation(reduce, postSideEffect)
                 }
                 reduce {
                     copy(
@@ -462,40 +465,64 @@ class MapViewModel @Inject constructor(
         }
     }
 
-    private fun getCurrentLocation(
+    private fun handleMapLoaded(
+        state: MapState,
+        reduce: (MapState.() -> MapState) -> Unit,
+        postSideEffect: (MapEffect) -> Unit,
+    ) {
+        if (state.search != null || mapSearchJob != null) return
+        if (initialLocationRequest == null) {
+            postSideEffect(MapEffect.LaunchLocationPermission())
+        } else {
+            viewModelScope.launch {
+                handleLocationResult(initialLocationRequest.await(), reduce, postSideEffect)
+            }
+        }
+    }
+
+    private fun requestCurrentLocation(
         reduce: (MapState.() -> MapState) -> Unit,
         postSideEffect: (MapEffect) -> Unit,
         moveToCurrentLocation: Boolean = false,
     ) {
         viewModelScope.launch {
-            LocationHelper.getCurrentLocation(context)
-                .onSuccess { location ->
-                    if (!LocationPermissionManager.isGrantedLocationPermission(context)) return@onSuccess
-                    handleUpdateCurrentLocation(location, reduce)
-                    val isSearching = store.uiState.value.search != null
-                    if (isSearching && !moveToCurrentLocation) return@onSuccess
-                    reduce { copy(isCameraOnCurrentLocation = true, isVisibleRefreshButton = false) }
-                    postSideEffect(
-                        MapEffect.MoveCameraToPosition(
-                            locLatLng = location,
-                            isRequiredLoadPhotoBooths = !isSearching,
-                            zoomLevel = MapConst.MARKER_SELECTED_ZOOM_LEVEL,
-                        ),
-                    )
-                }
-                .onFailure { e ->
-                    Timber.e(e)
-                    if (store.uiState.value.search != null) return@onFailure
-                    // 위치 조회 실패 시 강남역으로 카메라 이동
-                    postSideEffect(
-                        MapEffect.MoveCameraToPosition(
-                            locLatLng = LocLatLng(MapConst.DEFAULT_LATITUDE, MapConst.DEFAULT_LONGITUDE),
-                            isRequiredLoadPhotoBooths = true,
-                            zoomLevel = MapConst.MARKER_SELECTED_ZOOM_LEVEL,
-                        ),
-                    )
-                }
+            val result = LocationHelper.getCurrentLocation(context)
+            handleLocationResult(result, reduce, postSideEffect, moveToCurrentLocation)
         }
+    }
+
+    private fun handleLocationResult(
+        result: Result<LocLatLng>,
+        reduce: (MapState.() -> MapState) -> Unit,
+        postSideEffect: (MapEffect) -> Unit,
+        moveToCurrentLocation: Boolean = false,
+    ) {
+        result
+            .onSuccess { location ->
+                handleUpdateCurrentLocation(location, reduce)
+                val isSearching = store.uiState.value.search != null
+                if (isSearching && !moveToCurrentLocation) return@onSuccess
+                reduce { copy(isCameraOnCurrentLocation = true, isVisibleRefreshButton = false) }
+                postSideEffect(
+                    MapEffect.MoveCameraToPosition(
+                        locLatLng = location,
+                        isRequiredLoadPhotoBooths = !isSearching,
+                        zoomLevel = MapConst.MARKER_SELECTED_ZOOM_LEVEL,
+                    ),
+                )
+            }
+            .onFailure { e ->
+                Timber.e(e)
+                if (store.uiState.value.search != null) return@onFailure
+                // 위치 조회 실패 시 강남역으로 카메라 이동
+                postSideEffect(
+                    MapEffect.MoveCameraToPosition(
+                        locLatLng = LocLatLng(MapConst.DEFAULT_LATITUDE, MapConst.DEFAULT_LONGITUDE),
+                        isRequiredLoadPhotoBooths = true,
+                        zoomLevel = MapConst.MARKER_SELECTED_ZOOM_LEVEL,
+                    ),
+                )
+            }
     }
 
     private fun handleUpdateCurrentLocation(
@@ -527,7 +554,7 @@ class MapViewModel @Inject constructor(
         if (!LocationPermissionManager.isGrantedLocationPermission(context)) {
             postSideEffect(MapEffect.LaunchLocationPermission(moveToCurrentLocation = true))
         } else if (state.currentLocLatLng == null) {
-            getCurrentLocation(
+            requestCurrentLocation(
                 reduce = reduce,
                 postSideEffect = postSideEffect,
                 moveToCurrentLocation = true,
@@ -887,14 +914,23 @@ class MapViewModel @Inject constructor(
                             favorite = favoritePhotoBooths.any { it.id == photoBooth.id },
                         )
                     }.toImmutableList()
+                    val focusedBooth = mapMarkers.find { it.isFocused }
+                    val isFocusKept = updatedArea.any { it.id == focusedBooth?.id }
+                    val updatedFavorite = if (isFocusKept) favoritePhotoBooths
+                    else favoritePhotoBooths.map { it.copy(isFocused = false) }.toImmutableList()
                     copy(
                         isLoading = false,
-                        mapMarkers = updatedArea,
+                        // 선택한 부스가 재조회 결과에 없으면 하단 목록을 다시 보여준다
+                        dragLevel = if (!isFocusKept && dragLevel == DragLevel.INVISIBLE) DragLevel.SECOND else dragLevel,
+                        mapMarkers = updatedArea.map {
+                            if (it.id == focusedBooth?.id) it.copy(isFocused = true, distance = focusedBooth.distance) else it
+                        }.toImmutableList(),
                         areaPhotoBooths = updatedArea,
+                        favoritePhotoBooths = updatedFavorite,
                         displayPhotoBooths = displayPhotoBooths(
                             selectedTab = selectedTab,
                             areaPhotoBooths = updatedArea,
-                            favoritePhotoBooths = favoritePhotoBooths,
+                            favoritePhotoBooths = updatedFavorite,
                             favoritePhotoBoothSort = favoritePhotoBoothSort,
                             currentLocation = currentLocLatLng,
                         ),

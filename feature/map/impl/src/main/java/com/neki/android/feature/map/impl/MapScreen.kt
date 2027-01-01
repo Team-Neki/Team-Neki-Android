@@ -86,7 +86,12 @@ fun MapRoute(
         viewModel.logMapView()
     }
 
-    var locationTrackingMode by rememberSaveable { mutableStateOf(LocationTrackingMode.None) }
+    var locationTrackingMode by remember {
+        mutableStateOf(
+            if (LocationPermissionManager.isGrantedLocationPermission(context)) LocationTrackingMode.NoFollow
+            else LocationTrackingMode.None,
+        )
+    }
     var moveToCurrentLocationOnGrant by rememberSaveable { mutableStateOf(false) }
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition(
@@ -307,7 +312,7 @@ fun MapScreen(
             locationSource = rememberFusedLocationSource(),
             properties = mapProperties,
             uiSettings = mapUiSettings,
-            onMapLoaded = { onIntent(MapIntent.RequestLocationPermission) },
+            onMapLoaded = { onIntent(MapIntent.MapLoaded) },
             onLocationChange = { location ->
                 onIntent(MapIntent.UpdateCurrentLocation(LocLatLng(location.latitude, location.longitude)))
             },

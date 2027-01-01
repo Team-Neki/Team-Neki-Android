@@ -47,6 +47,7 @@ sealed interface MapIntent {
     data object EnterMapScreen : MapIntent
 
     // in 지도
+    data object MapLoaded : MapIntent
     data class UpdateCurrentLocation(val locLatLng: LocLatLng) : MapIntent
     data class GrantedLocationPermission(val moveToCurrentLocation: Boolean) : MapIntent
     data class LoadPhotoBoothsByBounds(val mapBounds: MapBounds) : MapIntent
@@ -69,7 +70,6 @@ sealed interface MapIntent {
     data class ChangeDragLevel(val dragLevel: DragLevel) : MapIntent
 
     // 위치 권한
-    data object RequestLocationPermission : MapIntent
     data object ShowLocationPermissionDialog : MapIntent
     data object DismissLocationPermissionDialog : MapIntent
     data object ConfirmLocationPermissionDialog : MapIntent
