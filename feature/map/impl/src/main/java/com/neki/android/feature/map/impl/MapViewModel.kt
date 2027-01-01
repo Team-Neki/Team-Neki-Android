@@ -53,7 +53,6 @@ class MapViewModel @Inject constructor(
 ) : ViewModel() {
 
     private var lastSearchCenter: LocLatLng? = null
-    private var initialDataJob: Job? = null
     private var mapSearchJob: Job? = null
     private var isMapInitialized = false
     private var searchResultJob: Job? = null
@@ -472,7 +471,7 @@ class MapViewModel @Inject constructor(
         reduce: (MapState.() -> MapState) -> Unit,
         postSideEffect: (MapEffect) -> Unit,
     ) {
-        if (state.brands.isEmpty() && initialDataJob?.isActive != true) fetchInitialData(reduce)
+        if (state.brands.isEmpty() && !state.isLoading) fetchInitialData(reduce)
         if (state.search != null || isMapInitialized || mapSearchJob?.isActive == true) return
         if (initialLocationRequest == null) {
             postSideEffect(MapEffect.LaunchLocationPermission())
@@ -770,7 +769,7 @@ class MapViewModel @Inject constructor(
     }
 
     private fun fetchInitialData(reduce: (MapState.() -> MapState) -> Unit) {
-        initialDataJob = viewModelScope.launch {
+        viewModelScope.launch {
             reduce { copy(isLoading = true) }
 
             val brandsDeferred = async { mapRepository.getBrands() }
