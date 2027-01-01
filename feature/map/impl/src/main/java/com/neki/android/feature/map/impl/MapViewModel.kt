@@ -53,6 +53,7 @@ class MapViewModel @Inject constructor(
 ) : ViewModel() {
 
     private var lastSearchCenter: LocLatLng? = null
+    private var initialDataJob: Job? = null
     private var mapSearchJob: Job? = null
     private var searchResultJob: Job? = null
     private var polygonMarkerIds = emptySet<String>()
@@ -470,6 +471,7 @@ class MapViewModel @Inject constructor(
         reduce: (MapState.() -> MapState) -> Unit,
         postSideEffect: (MapEffect) -> Unit,
     ) {
+        if (initialDataJob == null) fetchInitialData(reduce)
         if (state.search != null || mapSearchJob != null) return
         if (initialLocationRequest == null) {
             postSideEffect(MapEffect.LaunchLocationPermission())
@@ -767,14 +769,20 @@ class MapViewModel @Inject constructor(
     }
 
     private fun fetchInitialData(reduce: (MapState.() -> MapState) -> Unit) {
-        viewModelScope.launch {
+        initialDataJob = viewModelScope.launch {
             reduce { copy(isLoading = true) }
 
-            val brandsDeferred = async { mapRepository.getBrands() }
+            // 재조회 시 이미 불러온 브랜드는 필터 선택을 유지하기 위해 그대로 사용한다
+            val currentBrands = store.uiState.value.brands
+            val brandsDeferred = async {
+                if (currentBrands.isEmpty()) mapRepository.getBrands() else Result.success(currentBrands)
+            }
             val favoritesDeferred = async { mapRepository.getFavoritePhotoBooths() }
 
             val brandsResult = brandsDeferred.await()
             val favoritesResult = favoritesDeferred.await()
+            // 하나라도 실패하면 지도가 다시 로드될 때 재조회한다
+            if (brandsResult.isFailure || favoritesResult.isFailure) initialDataJob = null
 
             brandsResult
                 .onSuccess { loadedBrands ->
@@ -783,7 +791,7 @@ class MapViewModel @Inject constructor(
                             booth.copy(imageUrl = loadedBrands.find { it.name == booth.brandName }?.imageUrl.orEmpty())
                         }
                         copy(
-                            brands = loadedBrands.toImmutableList(),
+                            brands = brands.ifEmpty { loadedBrands }.toImmutableList(),
                             search = search?.copy(booths = search.booths.map(withBrandImage).toImmutableList()),
                             areaPhotoBooths = areaPhotoBooths.map(withBrandImage).toImmutableList(),
                             mapMarkers = mapMarkers.map(withBrandImage).toImmutableList(),
@@ -800,7 +808,10 @@ class MapViewModel @Inject constructor(
                             )
                         }
                         reduce {
-                            val updatedFavorite = mappedBooths.toImmutableList()
+                            val checkedBrandNames = brands.filter { it.isChecked }.map { it.name }
+                            val updatedFavorite = mappedBooths.map {
+                                it.copy(isCheckedBrand = checkedBrandNames.isEmpty() || it.brandName in checkedBrandNames)
+                            }.toImmutableList()
                             val favoriteIds = updatedFavorite.map { it.id }.toSet()
                             val updatedArea = areaPhotoBooths.map { it.copy(favorite = it.id in favoriteIds) }.toImmutableList()
                             copy(
@@ -947,6 +958,8 @@ class MapViewModel @Inject constructor(
                 }
             }.onFailure { e ->
                 Timber.e(e)
+                // 표시 중인 부스가 없을 때만 지도가 다시 로드될 때 재조회한다
+                if (polygonMarkerIds.isEmpty()) mapSearchJob = null
                 reduce { copy(isLoading = false) }
                 postSideEffect(MapEffect.ShowToastMessage("포토부스 조회에 실패했습니다."))
             }
