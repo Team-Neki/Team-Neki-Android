@@ -772,7 +772,6 @@ class MapViewModel @Inject constructor(
         initialDataJob = viewModelScope.launch {
             reduce { copy(isLoading = true) }
 
-            // 재조회 시 이미 불러온 브랜드는 필터 선택을 유지하기 위해 그대로 사용한다
             val currentBrands = store.uiState.value.brands
             val brandsDeferred = async {
                 if (currentBrands.isEmpty()) mapRepository.getBrands() else Result.success(currentBrands)
@@ -781,7 +780,6 @@ class MapViewModel @Inject constructor(
 
             val brandsResult = brandsDeferred.await()
             val favoritesResult = favoritesDeferred.await()
-            // 하나라도 실패하면 지도가 다시 로드될 때 재조회한다
             if (brandsResult.isFailure || favoritesResult.isFailure) initialDataJob = null
 
             brandsResult
