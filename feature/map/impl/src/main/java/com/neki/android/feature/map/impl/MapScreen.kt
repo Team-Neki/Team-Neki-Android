@@ -284,13 +284,14 @@ fun MapScreen(
             uiState.mapMarkers.filter { it.isCheckedBrand }
         }).associateBy { it.id }
     }
-    val currentMarkerMap by rememberUpdatedState(markerMap)
 
     LaunchedEffect(markerMap, clusterer) {
         clusterer?.let { clusterManager ->
             clusterManager.removeAll(
                 prevMarkerMap.filterKeys { it !in markerMap }.values.map { PhotoBoothClusterItem(it) },
             )
+            prevMarkerMap = prevMarkerMap.filterKeys { it in markerMap }
+            brandImages.preload(markerMap.values.map { it.imageUrl })
             clusterManager.addAll(
                 markerMap.filterKeys { it !in prevMarkerMap }.values.associateBy { PhotoBoothClusterItem(it) },
             )
@@ -338,7 +339,7 @@ fun MapScreen(
                         }
                     },
                     getBrandImage = brandImages::getCached,
-                    getPhotoBooth = { id -> currentMarkerMap[id] },
+                    getPhotoBooth = { id -> prevMarkerMap[id] },
                 )
 
                 onDispose {
