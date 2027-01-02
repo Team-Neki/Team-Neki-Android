@@ -99,13 +99,8 @@ internal object PhotoBoothClusterer {
                     override fun updateLeafMarker(info: LeafMarkerInfo, marker: Marker) {
                         val id = (info.key as PhotoBoothClusterItem).photoBooth.id
                         val photoBooth = getPhotoBooth(id) ?: return
-                        val brandImage = getBrandImage(photoBooth.imageUrl)
-                        val cacheKey = Triple(photoBooth.imageUrl, photoBooth.isFocused, photoBooth.favorite)
-
                         // 마커는 재사용되기 때문에 줌인/줌아웃 시 marker 속성 초기화
-                        val (markerIcon, markerAnchor) = leafIconCache.getOrPut(cacheKey) {
-                            createLeafMarkerIcon(context, brandImage, photoBooth.isFocused, photoBooth.favorite)
-                        }
+                        val (markerIcon, markerAnchor) = getLeafIcon(context, photoBooth, getBrandImage)
                         leafMarkerMap[photoBooth.id] = marker
                         marker.apply {
                             icon = markerIcon
@@ -132,13 +127,23 @@ internal object PhotoBoothClusterer {
         getBrandImage: (String) -> ImageBitmap?,
     ) {
         val marker = leafMarkerMap[photoBooth.id]?.takeIf { (it.tag as? PhotoBooth)?.id == photoBooth.id } ?: return
-        val cacheKey = Triple(photoBooth.imageUrl, photoBooth.isFocused, photoBooth.favorite)
-        val (markerIcon, markerAnchor) = leafIconCache.getOrPut(cacheKey) {
-            createLeafMarkerIcon(context, getBrandImage(photoBooth.imageUrl), photoBooth.isFocused, photoBooth.favorite)
-        }
+        val (markerIcon, markerAnchor) = getLeafIcon(context, photoBooth, getBrandImage)
         marker.icon = markerIcon
         marker.anchor = markerAnchor
         marker.tag = photoBooth
+    }
+
+    private fun getLeafIcon(
+        context: Context,
+        photoBooth: PhotoBooth,
+        getBrandImage: (String) -> ImageBitmap?,
+    ): Pair<OverlayImage, PointF> {
+        val key = Triple(photoBooth.imageUrl, photoBooth.isFocused, photoBooth.favorite)
+        leafIconCache[key]?.let { return it }
+        val image = getBrandImage(photoBooth.imageUrl)
+        val icon = createLeafMarkerIcon(context, image, photoBooth.isFocused, photoBooth.favorite)
+        if (image != null || photoBooth.imageUrl.isBlank()) leafIconCache[key] = icon
+        return icon
     }
 
     /** 클러스터 마커 아이콘 생성 (둥근 사각형 배경 + 숫자) **/

@@ -5,15 +5,12 @@ import com.neki.android.core.model.SearchCompletionType
 
 import com.neki.android.feature.map.impl.search.SearchMapState
 import com.neki.android.feature.map.impl.search.SearchMapIntent
-import androidx.compose.ui.graphics.ImageBitmap
 import com.neki.android.core.model.Brand
 import com.neki.android.core.model.PhotoBooth
 import com.neki.android.feature.map.impl.const.DirectionApp
 import com.neki.android.feature.map.impl.const.MapConst
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.ImmutableMap
 import kotlinx.collections.immutable.persistentListOf
-import kotlinx.collections.immutable.persistentMapOf
 
 data class MapState(
     val search: SearchMapState? = null,
@@ -26,7 +23,6 @@ data class MapState(
     val areaRegionName: String? = null,
     val favoritePhotoBoothSort: FavoritePhotoBoothSort = FavoritePhotoBoothSort.SAVED,
     val brands: ImmutableList<Brand> = persistentListOf(),
-    val brandImageCache: ImmutableMap<String, ImageBitmap> = persistentMapOf(),
     val mapMarkers: ImmutableList<PhotoBooth> = persistentListOf(),
     val areaPhotoBooths: ImmutableList<PhotoBooth> = persistentListOf(),
     val favoritePhotoBooths: ImmutableList<PhotoBooth> = persistentListOf(),

@@ -48,6 +48,7 @@ import com.naver.maps.map.compose.rememberFusedLocationSource
 import com.neki.android.core.model.PhotoBooth
 import com.neki.android.feature.map.impl.cluster.PhotoBoothClusterItem
 import com.neki.android.feature.map.impl.cluster.PhotoBoothClusterer
+import com.neki.android.feature.map.impl.image.BrandImageLoader
 import com.neki.android.core.common.permission.LocationPermissionManager
 import com.neki.android.core.common.permission.NekiPermission
 import com.neki.android.core.designsystem.dialog.SingleButtonAlertDialog
@@ -264,7 +265,7 @@ fun MapScreen(
     }
 
     var clusterer by remember { mutableStateOf<Clusterer<PhotoBoothClusterItem>?>(null) }
-    val currentBrandImageCache by rememberUpdatedState(uiState.brandImageCache)
+    val brandImages = remember(context) { BrandImageLoader(context) }
     val currentSearch by rememberUpdatedState(uiState.search)
     var prevMarkerMap by remember { mutableStateOf<Map<String, PhotoBooth>>(emptyMap()) }
     val search = uiState.search
@@ -283,7 +284,6 @@ fun MapScreen(
             uiState.mapMarkers.filter { it.isCheckedBrand }
         }).associateBy { it.id }
     }
-    val currentMarkerMap by rememberUpdatedState(markerMap)
 
     LaunchedEffect(markerMap, clusterer) {
         clusterer?.let { clusterManager ->
@@ -295,11 +295,17 @@ fun MapScreen(
             )
             markerMap.forEach { (id, booth) ->
                 val prev = prevMarkerMap[id] ?: return@forEach
-                if (prev.favorite != booth.favorite || prev.isFocused != booth.isFocused) {
-                    PhotoBoothClusterer.updateMarkerIcon(context, booth) { uiState.brandImageCache[it] }
+                if (prev.imageUrl != booth.imageUrl || prev.favorite != booth.favorite || prev.isFocused != booth.isFocused) {
+                    PhotoBoothClusterer.updateMarkerIcon(context, booth, brandImages::getCached)
                 }
             }
             prevMarkerMap = markerMap
+
+            // 로고가 준비되면 기본 이미지로 그려진 마커에 반영한다.
+            brandImages.preload(markerMap.values.map { it.imageUrl })
+            markerMap.values.forEach { booth ->
+                PhotoBoothClusterer.updateMarkerIcon(context, booth, brandImages::getCached)
+            }
         }
     }
 
@@ -336,10 +342,8 @@ fun MapScreen(
                             onIntent(MapIntent.ClickPhotoBoothMarker(LocLatLng(photoBooth.latitude, photoBooth.longitude)))
                         }
                     },
-                    getBrandImage = { imageUrl ->
-                        currentBrandImageCache[imageUrl]
-                    },
-                    getPhotoBooth = { id -> currentMarkerMap[id] },
+                    getBrandImage = brandImages::getCached,
+                    getPhotoBooth = { id -> prevMarkerMap[id] },
                 )
 
                 onDispose {

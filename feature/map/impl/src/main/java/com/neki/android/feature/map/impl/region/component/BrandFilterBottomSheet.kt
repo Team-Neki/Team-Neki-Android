@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.neki.android.feature.map.impl.image.rememberBrandImageRequest
 import com.neki.android.core.designsystem.ComponentPreview
 import com.neki.android.core.designsystem.bottomsheet.BottomSheetDragHandle
 import com.neki.android.core.designsystem.button.CTAButtonPrimary
@@ -130,7 +131,7 @@ private fun BrandFilterOption(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(
-            model = brand.imageUrl,
+            model = rememberBrandImageRequest(brand.imageUrl),
             contentDescription = null,
             modifier = Modifier
                 .size(24.dp)

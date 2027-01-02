@@ -1,14 +1,8 @@
 package com.neki.android.feature.map.impl
 
 import android.content.Context
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import coil3.ImageLoader
-import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.request.allowHardware
-import coil3.toBitmap
 import com.neki.android.core.analytics.event.MapAnalyticsEvent
 import com.neki.android.core.analytics.logger.AnalyticsLogger
 import com.neki.android.core.common.permission.LocationPermissionManager
@@ -24,6 +18,7 @@ import com.neki.android.core.ui.MviIntentStore
 import com.neki.android.core.ui.mviIntentStore
 import com.neki.android.feature.map.impl.const.DirectionApp
 import com.neki.android.feature.map.impl.const.MapConst
+import com.neki.android.feature.map.impl.image.BrandImageLoader
 import com.neki.android.feature.map.impl.search.SearchMapIntent
 import com.neki.android.feature.map.impl.search.SearchMapState
 import com.neki.android.feature.map.impl.util.LocationHelper
@@ -34,12 +29,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
-import kotlinx.collections.immutable.toImmutableMap
 import kotlinx.collections.immutable.toImmutableSet
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -57,6 +49,7 @@ class MapViewModel @Inject constructor(
     private var mapSearchJob: Job? = null
     private var searchResultJob: Job? = null
     private var polygonMarkerIds = emptySet<String>()
+    private val brandImages = BrandImageLoader(context)
 
     private val initialLocationRequest = if (LocationPermissionManager.isGrantedLocationPermission(context)) {
         viewModelScope.async { LocationHelper.getCurrentLocation(context) }
@@ -779,6 +772,9 @@ class MapViewModel @Inject constructor(
             val favoritesDeferred = async { mapRepository.getFavoritePhotoBooths() }
 
             val brandsResult = brandsDeferred.await()
+            brandsResult.onSuccess { brands ->
+                viewModelScope.launch { brandImages.preload(brands.map { it.imageUrl }) }
+            }
             val favoritesResult = favoritesDeferred.await()
             if (brandsResult.isFailure || favoritesResult.isFailure) initialDataJob = null
 
@@ -796,7 +792,6 @@ class MapViewModel @Inject constructor(
                             displayPhotoBooths = displayPhotoBooths.map(withBrandImage).toImmutableList(),
                         )
                     }
-                    cacheBrandImages(loadedBrands, reduce)
 
                     favoritesResult.onSuccess { favoriteBooths ->
                         val mappedBooths = favoriteBooths.map { booth ->
@@ -832,37 +827,6 @@ class MapViewModel @Inject constructor(
                 }
 
             reduce { copy(isLoading = false) }
-        }
-    }
-
-    private fun cacheBrandImages(
-        brands: List<Brand>,
-        reduce: (MapState.() -> MapState) -> Unit,
-    ) {
-        viewModelScope.launch {
-            val imageLoader = ImageLoader(context)
-
-            val cache = brands
-                .filter { it.imageUrl.isNotEmpty() }
-                .map { brand ->
-                    async(Dispatchers.IO) {
-                        val request = ImageRequest.Builder(context)
-                            .data(brand.imageUrl)
-                            .allowHardware(false)
-                            .build()
-                        val result = imageLoader.execute(request)
-                        if (result is SuccessResult) {
-                            brand.imageUrl to result.image.toBitmap().asImageBitmap()
-                        } else {
-                            null
-                        }
-                    }
-                }
-                .awaitAll()
-                .filterNotNull()
-                .toMap()
-
-            reduce { copy(brandImageCache = cache.toImmutableMap()) }
         }
     }
 
