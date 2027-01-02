@@ -42,10 +42,10 @@ internal class QRImageAnalyzer(
                     }
                     val detected = task.result.mapNotNull { barcode ->
                         val bounds = barcode.boundingBox ?: return@mapNotNull null
-                        QRDetectedBarcode(
-                            bounds = RectF(bounds).relativeTo(crop),
-                            url = barcode.url?.url?.takeIf { barcode.valueType == Barcode.TYPE_URL && it.isNotEmpty() },
-                        )
+                        val url = barcode.url?.url?.takeIf { barcode.valueType == Barcode.TYPE_URL && it.isNotEmpty() }
+                        // 이미 읽은 비 URL QR은 자동 초점 후보에서 제외한다.
+                        if (url == null && barcode.rawValue != null) return@mapNotNull null
+                        QRDetectedBarcode(bounds = RectF(bounds).relativeTo(crop), url = url)
                     }
                     transferred = onFrame(detected, imageProxy)
                 } finally {
