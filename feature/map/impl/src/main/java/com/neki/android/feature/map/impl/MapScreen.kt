@@ -290,8 +290,6 @@ fun MapScreen(
             clusterManager.removeAll(
                 prevMarkerMap.filterKeys { it !in markerMap }.values.map { PhotoBoothClusterItem(it) },
             )
-            prevMarkerMap = prevMarkerMap.filterKeys { it in markerMap }
-            brandImages.preload(markerMap.values.map { it.imageUrl })
             clusterManager.addAll(
                 markerMap.filterKeys { it !in prevMarkerMap }.values.associateBy { PhotoBoothClusterItem(it) },
             )
@@ -302,6 +300,12 @@ fun MapScreen(
                 }
             }
             prevMarkerMap = markerMap
+
+            // 로고가 준비되면 기본 이미지로 그려진 마커에 반영한다.
+            brandImages.preload(markerMap.values.map { it.imageUrl })
+            markerMap.values.forEach { booth ->
+                PhotoBoothClusterer.updateMarkerIcon(context, booth, brandImages::getCached)
+            }
         }
     }
 
