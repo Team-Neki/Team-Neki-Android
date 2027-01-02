@@ -71,6 +71,11 @@ internal class QRCaptureController(
                 ),
             )
 
+    fun onManualFocus(action: FocusMeteringAction) {
+        isAutoFocusPending = false
+        camera.cameraControl.startFocusAndMetering(action)
+    }
+
     fun onManualZoom(ratio: Float) {
         if (!isManualZooming) {
             isManualZooming = true

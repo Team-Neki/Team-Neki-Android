@@ -186,8 +186,8 @@ internal fun QRScanner(
                         detectTapGestures { offset ->
                             val isInGuide = currentScanArea?.contains(offset.x / size.width, offset.y / size.height) == true
                             if (!isInGuide) return@detectTapGestures
-                            val cam = controller?.camera ?: return@detectTapGestures
-                            cam.cameraControl.startFocusAndMetering(focusAction(offset, req, coordinateTransformer))
+                            val activeController = controller ?: return@detectTapGestures
+                            activeController.onManualFocus(focusAction(offset, req, coordinateTransformer))
                             focusTap = FocusTap(offset)
                         }
                     }
