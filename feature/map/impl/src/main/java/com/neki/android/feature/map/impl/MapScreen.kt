@@ -297,7 +297,7 @@ fun MapScreen(
             )
             markerMap.forEach { (id, booth) ->
                 val prev = prevMarkerMap[id] ?: return@forEach
-                if (prev.favorite != booth.favorite || prev.isFocused != booth.isFocused) {
+                if (prev.imageUrl != booth.imageUrl || prev.favorite != booth.favorite || prev.isFocused != booth.isFocused) {
                     PhotoBoothClusterer.updateMarkerIcon(context, booth, brandImages::getCached)
                 }
             }
