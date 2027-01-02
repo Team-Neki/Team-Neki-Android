@@ -50,6 +50,7 @@ import com.neki.android.feature.photo_upload.impl.qrscan.const.QRScanConst
 @Composable
 internal fun QRScannerContent(
     modifier: Modifier = Modifier,
+    isCameraPermissionGranted: Boolean = false,
     isPermissionRationaleDialogShown: Boolean = false,
     isOpenAppSettingDialogShown: Boolean = false,
     isDownloadNeededDialogShown: Boolean = false,
@@ -61,6 +62,24 @@ internal fun QRScannerContent(
     var frameSize: IntSize? by remember { mutableStateOf(null) }
     var containerSize: IntSize? by remember { mutableStateOf(null) }
 
+    val scanArea = remember(frameOffset, frameSize, containerSize) {
+        val offset = frameOffset
+        val frame = frameSize
+        val container = containerSize
+        if (offset != null && frame != null && container != null &&
+            container.width > 0 && container.height > 0
+        ) {
+            RectF(
+                offset.x / container.width,
+                offset.y / container.height,
+                (offset.x + frame.width) / container.width,
+                (offset.y + frame.height) / container.height,
+            )
+        } else {
+            null
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -68,33 +87,16 @@ internal fun QRScannerContent(
                 containerSize = coordinates.size
             },
     ) {
-        QRScanner(
+        if (isCameraPermissionGranted) QRScanner(
             modifier = Modifier.fillMaxSize(),
             isTorchEnabled = isTorchEnabled,
-            scanAreaRatio = {
-                val offset = frameOffset
-                val frame = frameSize
-                val container = containerSize
-                if (offset != null && frame != null && container != null &&
-                    container.width > 0 && container.height > 0
-                ) {
-                    RectF(
-                        offset.x / container.width,
-                        offset.y / container.height,
-                        (offset.x + frame.width) / container.width,
-                        (offset.y + frame.height) / container.height,
-                    )
-                } else {
-                    null
-                }
-            },
+            isScanEnabled = !isPermissionRationaleDialogShown && !isOpenAppSettingDialogShown &&
+                !isDownloadNeededDialogShown && !isUnSupportedBrandDialogShown,
+            scanArea = scanArea,
             onQRCodeScanned = { url -> onIntent(QRScanIntent.ScanQRCode(url)) },
-        )
-        DimExceptContent(
-            modifier = Modifier.fillMaxSize(),
-            offSet = frameOffset,
-            size = frameSize,
-        )
+        ) else {
+            QRScanGuide(scanArea = scanArea, modifier = Modifier.matchParentSize())
+        }
         Column(
             modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -115,15 +117,14 @@ internal fun QRScannerContent(
                 }
             }
 
-            // ScanCornerFrame (고정 크기)
-            ScanCornerFrame(
+            // 스캔 영역 좌표는 라이브 화면과 성공 연출에서 함께 사용한다.
+            Box(
                 modifier = Modifier
                     .size(304.dp)
                     .onGloballyPositioned { coordinates ->
                         frameOffset = coordinates.positionInParent()
                         frameSize = coordinates.size
                     },
-                color = Color.White,
             )
 
             // 하단 영역 - weight(274f)
@@ -162,7 +163,7 @@ internal fun QRScannerContent(
                 .noRippleClickable { onIntent(QRScanIntent.ClickCloseQRScan) }
                 .padding(12.dp),
             imageVector = ImageVector.vectorResource(R.drawable.icon_close),
-            contentDescription = null,
+            contentDescription = "스캔 닫기",
             tint = NekiTheme.colorScheme.white,
         )
     }
