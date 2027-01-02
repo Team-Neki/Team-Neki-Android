@@ -11,60 +11,54 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import timber.log.Timber
 
-class QRImageAnalyzer(
-    private val scanAreaRatio: () -> RectF?,
-    private val onQRCodeScanned: (String) -> Unit,
-) : ImageAnalysis.Analyzer {
-
+internal class QRImageAnalyzer(
+    private val canAnalyze: () -> Boolean,
+    private val onFrame: (List<QRDetectedBarcode>, ImageProxy) -> Boolean,
+) : ImageAnalysis.Analyzer, AutoCloseable {
     private val qrScannerOptions: BarcodeScannerOptions = BarcodeScannerOptions.Builder()
         .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+        .enableAllPotentialBarcodes()
         .build()
 
     private val scanner = BarcodeScanning.getClient(qrScannerOptions)
 
     @OptIn(ExperimentalGetImage::class)
     override fun analyze(imageProxy: ImageProxy) {
-        val mediaImage = imageProxy.image
-        if (mediaImage != null) {
-            val inputImage = InputImage.fromMediaImage(
-                mediaImage,
-                imageProxy.imageInfo.rotationDegrees,
-            )
-
-            val rotationDegrees = imageProxy.imageInfo.rotationDegrees
-            val isRotated = rotationDegrees == 90 || rotationDegrees == 270
-
-            val rotatedWidth = if (isRotated) imageProxy.height.toFloat() else imageProxy.width.toFloat()
-            val rotatedHeight = if (isRotated) imageProxy.width.toFloat() else imageProxy.height.toFloat()
-
-            scanner.process(inputImage)
-                .addOnSuccessListener { barcodes ->
-                    for (barcode in barcodes) {
-                        if (barcode.valueType == Barcode.TYPE_URL) {
-                            val url = barcode.url?.url ?: continue
-                            val boundingBox = barcode.boundingBox ?: continue
-
-                            val centerXRatio = boundingBox.centerX() / rotatedWidth
-                            val centerYRatio = boundingBox.centerY() / rotatedHeight
-
-                            val scanArea = scanAreaRatio()
-                            if (scanArea == null || isInScanArea(centerXRatio, centerYRatio, scanArea)) {
-                                onQRCodeScanned(url)
-                            }
-                        }
+        val mediaImage = if (canAnalyze()) imageProxy.image else null
+        if (mediaImage == null) {
+            imageProxy.close()
+            return
+        }
+        try {
+            val inputImage = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+            val crop = imageProxy.rotatedCropRect()
+            scanner.process(inputImage).addOnCompleteListener { task ->
+                var transferred = false
+                try {
+                    if (crop.isEmpty) return@addOnCompleteListener
+                    if (!task.isSuccessful) {
+                        Timber.e(task.exception, "Barcode scanning failed")
+                        return@addOnCompleteListener
                     }
+                    val detected = task.result.mapNotNull { barcode ->
+                        val bounds = barcode.boundingBox ?: return@mapNotNull null
+                        val url = barcode.url?.url?.takeIf { barcode.valueType == Barcode.TYPE_URL && it.isNotEmpty() }
+                        // 이미 읽은 비 URL QR은 자동 초점 후보에서 제외한다.
+                        if (url == null && barcode.rawValue != null) return@mapNotNull null
+                        QRDetectedBarcode(bounds = RectF(bounds).relativeTo(crop), url = url)
+                    }
+                    transferred = onFrame(detected, imageProxy)
+                } finally {
+                    if (!transferred) imageProxy.close()
                 }
-                .addOnFailureListener { e -> Timber.e(e, "Barcode scanning failed") }
-                .addOnCompleteListener { imageProxy.close() }
-        } else {
+            }
+        } catch (error: Exception) {
+            Timber.e(error, "Barcode analysis could not start")
             imageProxy.close()
         }
     }
 
-    private fun isInScanArea(xRatio: Float, yRatio: Float, scanArea: RectF): Boolean {
-        return xRatio >= scanArea.left &&
-            xRatio <= scanArea.right &&
-            yRatio >= scanArea.top &&
-            yRatio <= scanArea.bottom
+    override fun close() {
+        scanner.close()
     }
 }

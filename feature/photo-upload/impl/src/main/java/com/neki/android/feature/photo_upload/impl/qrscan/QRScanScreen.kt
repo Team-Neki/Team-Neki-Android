@@ -107,6 +107,7 @@ internal fun QRScanScreen(
             QRScanViewType.QR_SCAN -> {
                 QRScannerContent(
                     modifier = Modifier.fillMaxSize(),
+                    isCameraPermissionGranted = uiState.isCameraPermissionGranted,
                     isPermissionRationaleDialogShown = uiState.isPermissionRationaleDialogShown,
                     isOpenAppSettingDialogShown = uiState.isOpenAppSettingDialogShown,
                     isDownloadNeededDialogShown = uiState.isDownloadNeededDialogShown,
